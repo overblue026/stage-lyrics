@@ -1,0 +1,16 @@
+node_modules/
+scratch/
+dist/
+release/
+test/run-*/
+*.zip
+.DS_Store
+.env*
+*.log
+*.wav
+*.m4a
+*.mp3
+*.flac
+*.mp4
+*.webm
+演出素材/
