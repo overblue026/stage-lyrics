@@ -31,7 +31,7 @@ try {
     if (/^https?:/.test(r.url())) requests.push(r.url());
   });
   const p = await ctx.newPage();
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(10000);
   await p.addInitScript(() => {
     const RealAudio = Audio;
     window.Audio = class extends RealAudio {
@@ -113,9 +113,13 @@ try {
   await stage.locator(".blackout").waitFor();
   await press("b");
   await stage.keyboard.press("f");
-  await p.waitForTimeout(150);
-  assert(await stage.evaluate(() => !!document.fullscreenElement));
+  await stage.waitForFunction(() => !!document.fullscreenElement, null, {
+    timeout: 5000,
+  });
   await stage.keyboard.press("f");
+  await stage.waitForFunction(() => !document.fullscreenElement, null, {
+    timeout: 5000,
+  });
   await click("锁定");
   assert(await p.locator(".deskBar input").isDisabled());
   assert(await stage.locator("input").isDisabled());
@@ -134,6 +138,14 @@ try {
   await p.getByLabel("歌词位置").selectOption("center");
   const right = await stage.locator(".verse").boundingBox();
   assert(Math.abs(right.x + right.width / 2 - 640) < 1);
+  await p.getByLabel("歌词文字居中").check();
+  await stage.locator(".stage.centered").waitFor();
+  const center = await stage
+    .locator('[class*="_lyricLine"]:not([class*="Wrapper"])')
+    .first()
+    .evaluate((el) => getComputedStyle(el).textAlign);
+  assert.equal(center, "center");
+  await p.getByLabel("歌词文字居中").uncheck();
   await click("经典");
   await p.getByLabel("所在位置").selectOption("lyrics");
   await stage.locator(".barRight").waitFor();

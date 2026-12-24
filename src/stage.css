@@ -334,3 +334,14 @@ button:focus-visible {
   flex-direction: column;
   gap: 0.35em;
 }
+.stage.centered
+  .lyrics
+  .amll-lyric-player.dom
+  [class*="_lyricLine"]:not([class*="Wrapper"]) {
+  text-align: center;
+  transform-origin: center;
+  padding-inline: 0.2em;
+}
+.stage.centered .lyrics [class*="_lyricLineWrapper"] {
+  align-items: center;
+}

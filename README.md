@@ -1,8 +1,8 @@
 # Stage Lyrics · 离线舞台歌词播放器
 
-在一台电脑上播放伴奏，把 **Apple Music 风格的逐字歌词** 投到舞台 LED 大屏。操作员在主屏选歌、看倒计时和下一句，观众在副屏只看到选定的舞台画面。支持单屏全屏展示，断网也能用。
+在一台电脑上播放伴奏，把 **Apple Music 风格的逐字歌词** 投到舞台 LED 大屏。操作员在主屏选歌、看倒计时和下一句，观众在副屏只看到选定的舞台画面。支持单屏全屏展示，还能在断网时把歌词、伴奏和视频背景合成 **MP4 或 WebM 歌词视频**。
 
-**Stage Lyrics is an offline lyrics player for live shows, karaoke and rehearsals.** Project synchronized TTML, LRC or YRC lyrics on a second screen while controlling the backing track from your laptop. No account or local server required.
+**Stage Lyrics is an offline lyrics player for live shows, karaoke and rehearsals.** Project synchronized TTML, LRC or YRC lyrics on a second screen while controlling the backing track from your laptop. Export lyric videos offline in landscape, portrait or custom sizes up to 4K. No account or local server required.
 
 [**下载离线版 ZIP**](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics.zip)　·　[所有版本](https://github.com/overblue026/stage-lyrics/releases)　·　[English guide](README.en.md)　·　[问题反馈](https://github.com/overblue026/stage-lyrics/issues)
 
@@ -63,6 +63,23 @@
 
 在「其他」可把起播延迟设为 0 至 30 秒。音频结束后歌词淡出，显示「结束」里填写的演唱者、乐队或致谢信息，直到手动切歌或重播。
 
+## 如何把逐字歌词和伴奏合成 MP4 或 WebM
+
+按 **S → 导出视频**，选择画幅、分辨率和帧率。拖动时间条检查预览，点 **开始合成**。浏览器在本地逐帧生成歌词视频，输出尺寸独立于显示器分辨率。控制台、鼠标和 10 秒起播等待不会出现在视频里。
+
+| 用途 | 建议设置 |
+| --- | --- |
+| 演出大屏、横屏 MV | 16:9，1920 × 1080 或 3840 × 2160 |
+| 手机竖屏歌词视频 | 9:16，1080 × 1920。选「布局 → 沉浸」并勾选「歌词文字居中」可只显示居中歌词。 |
+| 方形视频、投影或超宽 LED | 1:1、4:3、3:4、21:9，或自定义宽高。每边取 128 到 4096 的偶数，总像素不超过 4096 × 2160。 |
+
+- 默认导出整首。也可输入秒数或用「设为起点」「设为终点」截取片段。可选 24、25、30、50、60 fps。
+- 导入有权使用的本地音频后，勾选「包含歌曲音频」可按当前音量合成。没有音频也可导出无声画面。背景视频静音循环，片尾可追加 3、5、8 或 10 秒演唱者字幕。
+- 使用新版桌面 Chrome 或 Edge，先试导出几秒。MP4 使用 H.264 和可选 AAC 音轨，WebM 使用 VP9 或 VP8 和可选 Opus 音轨。4K 和高帧率取决于设备编码能力。大文件建议直接写入磁盘，合成时保持窗口打开。
+- 合成预览与成片使用同一套画布渲染逻辑，按歌词时间戳和当前偏移同步。字形、换行和滚动弹性可能与舞台实时画面略有差异。
+
+![离线合成导出窗口，可预览逐字歌词视频、选择横竖画幅、分辨率与导出区间](docs/images/export.jpg)
+
 ## 歌词和媒体格式
 
 | 文件 | 可用效果 |
@@ -112,8 +129,8 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-自动化测试覆盖断网本地启动、竖屏至 4K、双窗口控制、逐字歌词、10 秒延迟、暂停续播、视频循环和配置读写。文件夹测试使用浏览器私有文件系统模拟选择结果。真实音响、投影、系统权限及设备延迟请在演出场地实测。
+自动化测试覆盖断网本地启动、竖屏至 4K、双窗口控制、逐字歌词、10 秒延迟、暂停续播、视频循环和配置读写。视频测试会解码实际输出，检查宽高、时长、音频截取与片尾静音。文件夹测试使用浏览器私有文件系统模拟选择结果。真实音响、投影、系统权限及设备延迟请在演出场地实测。
 
 ## 致谢与许可
 
-歌词由 [Apple Music-like Lyrics（AMLL）](https://github.com/amll-dev/applemusic-like-lyrics) 渲染，界面基于 React、TypeScript、Vite 和 Lucide。Stage Lyrics 是独立项目，与 Apple Inc. 无隶属关系。代码与随附原创示例按 [AGPL-3.0-only](LICENSE) 提供，第三方组件遵循各自许可。请确认自己有权使用演出素材。
+歌词由 [Apple Music-like Lyrics（AMLL）](https://github.com/amll-dev/applemusic-like-lyrics) 渲染，界面基于 React、TypeScript、Vite 和 Lucide。视频合成使用 [Mediabunny](https://github.com/Vanilagy/mediabunny)，AAC 软件编码使用 @mediabunny/aac-encoder 和 FFmpeg。发行包在源码的 third-party/aac-encoder 目录附有 LGPL 许可、源码链接和重建说明。Stage Lyrics 是独立项目，与 Apple Inc. 无隶属关系。代码与随附原创示例按 [AGPL-3.0-only](LICENSE) 提供，第三方组件遵循各自许可。请确认自己有权使用演出素材。

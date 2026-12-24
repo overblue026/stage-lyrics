@@ -12,6 +12,7 @@ import cover2 from "./assets/midnight.jpg";
 
 export const defaults = {
   showCover: true,
+  centerText: false,
   position: "right",
   width: 58,
   coverSize: 100,

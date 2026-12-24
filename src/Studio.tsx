@@ -1,3 +1,4 @@
+import { ExportButton } from "./export/ExportDialog";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   AudioLines,
@@ -321,6 +322,7 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
               {slider("歌词宽度", "width", 30, 90)}
             </>
           )}
+          {toggle("歌词文字居中", "centerText")}
           <h3>进度条</h3>
           {menu("所在位置", "bar", {
             cover: s.showCover ? "封面下方" : "跟随歌词",
@@ -605,6 +607,12 @@ export function Studio(p: Props) {
             <Save />
             保存{p.dirty ? " *" : ""}
           </button>
+          <ExportButton
+            track={p.track}
+            settings={s}
+            deck={deck}
+            disabled={disabled}
+          />
           <i />
           <button
             className={locked ? "marked" : ""}

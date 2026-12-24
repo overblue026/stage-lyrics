@@ -71,7 +71,10 @@ export class Transport {
     const end = Math.max(
       0,
       ...(t.media.lyrics?.lines ?? []).flatMap((l) => [
-        l.endTime < 1e8 ? l.endTime / 1000 : 0,
+        // Plain LRC has an open-ended final cue. Do not export its placeholder duration.
+        l.endTime === 59999999 || l.endTime >= 1e8
+          ? l.startTime / 1000 + 4
+          : l.endTime / 1000,
         l.startTime / 1000,
       ]),
     );
@@ -138,8 +141,11 @@ export class Transport {
     }
     // Unlock HTML media during the actual user gesture, without emitting sound.
     if (!this.silent) {
+      const cue = this.audio.currentTime;
       this.audio.play().catch(() => {});
       this.audio.pause();
+      // Keep the exact cue if a fast decoder advanced during the unlock.
+      if (this.audio.currentTime !== cue) this.audio.currentTime = cue;
     }
     this.phase = "waiting";
     this.deadline = performance.now() + delay * 1000;

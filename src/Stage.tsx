@@ -1,3 +1,4 @@
+import { stageLayout } from "./layout";
 import {
   useEffect,
   useLayoutEffect,
@@ -286,39 +287,24 @@ export function Stage({
       root.removeEventListener("click", click, true);
     };
   }, [onStudio]);
-  const portrait =
-    s.layout === "vertical" || (s.layout === "auto" && w / h < 1.08);
   const ended = deck.phase === "ended",
     full = ended && s.creditFull;
-  const cover = s.showCover;
-  const total = Math.min(w * (1 - s.margin / 50), h * 1.58);
-  const size = portrait
-    ? (Math.min(h * 0.29, w * 0.53) * s.coverSize) / 100
-    : (Math.min(total * 0.398, h * 0.56) * s.coverSize) / 100;
-  const left = (w - total) / 2,
-    gap = total * 0.118;
-  const rightWidth = total - size - gap;
-  const lyricW = cover
-    ? portrait
-      ? w * (1 - s.margin / 50)
-      : rightWidth
-    : Math.min(total, (w * s.width) / 100);
-  const x =
-    portrait && cover
-      ? (w - lyricW) / 2
-      : cover || s.position === "right"
-        ? w - left - lyricW
-        : s.position === "left"
-          ? left
-          : (w - lyricW) / 2;
-  const y = portrait && cover ? size * 1.33 + h * 0.055 : 0;
-  const bar = s.bar === "lyrics" || (!cover && s.bar === "cover");
-  const area = h - y,
-    lh = area * (bar ? 0.82 : 0.92);
-  const font =
-    (Math.min(lyricW / (portrait ? 12 : cover ? 14.7 : 16), area * 0.056) *
-      s.size) /
-    100;
+  const {
+    portrait,
+    cover,
+    size,
+    left,
+    x,
+    y,
+    lyricW,
+    bar,
+    area,
+    lh,
+    font,
+    family,
+    verseTop,
+    creditSize,
+  } = stageLayout(w, h, s);
   const props = {
     "--font": font + "px",
     "--lyric-color": s.color,
@@ -326,22 +312,19 @@ export function Stage({
     "--space": s.spacing * 0.004 + "em",
     "--harmony": s.harmonySize / 100,
     "--dim": s.dim / 100,
-    "--credit":
-      (Math.min(lyricW * 0.09, h * 0.067) * s.creditSize) / 100 + "px",
+    "--credit": creditSize + "px",
     "--fade": s.creditFade + "ms",
-    fontFamily:
-      s.font === "serif"
-        ? "Songti SC, SimSun, Noto Serif CJK SC, serif"
-        : s.font === "round"
-          ? "Yuanti SC, YouYuan, ui-rounded, sans-serif"
-          : "inherit",
+    fontFamily: family,
   } as CSSProperties;
   const lines = track.media.lyrics?.lines ?? empty;
   const credit = s.credits.trim() || "演唱\n" + (track.artist || track.title);
   return (
     <div
       className={
-        "stage" + (ended ? " ended" : "") + (portrait ? " portrait" : "")
+        "stage" +
+        (s.centerText ? " centered" : "") +
+        (ended ? " ended" : "") +
+        (portrait ? " portrait" : "")
       }
       ref={el}
       onContextMenu={(e) => {
@@ -390,7 +373,7 @@ export function Stage({
         style={{
           left: x,
           width: lyricW,
-          top: y + (area - lh) * (bar ? 0.3 : 0.5),
+          top: verseTop,
           height: lh,
         }}
       >

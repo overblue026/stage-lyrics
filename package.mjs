@@ -74,6 +74,17 @@ for (const [name, pkg] of Object.entries(
       (file ? read(join(name, file), "utf8") : ""),
   );
 }
+// Include FFmpeg LGPL notice, source reference and rebuild instructions for the AAC worker.
+const encoder = "node_modules/@mediabunny/aac-encoder/";
+for (const path of [
+  "README.md",
+  "LICENSE",
+  "licenses/ffmpeg/COPYING.LGPLv2.1",
+  "licenses/ffmpeg/LICENSE.md",
+  "src/bridge.c",
+]) {
+  add("源码/third-party/aac-encoder/" + path, read(encoder + path));
+}
 add("第三方许可.txt", licenses.join("\n\n------------------\n\n"));
 const zip = zipSync(data, { level: 6 });
 const unpacked = unzipSync(zip);

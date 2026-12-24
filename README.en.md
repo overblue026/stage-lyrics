@@ -40,6 +40,17 @@ The **其他** tab changes the start delay from 0 to 30 seconds. The **结束** 
 
 ![Stage layout with a clear area on the left and timed lyrics on the right](docs/images/lyrics-only.jpg)
 
+## Export a synchronized lyric video offline
+
+Press **S → 导出视频** (export video) and scrub the preview. Pick an aspect ratio, resolution and frame rate, then click **开始合成** (start export). The app renders each frame locally. The output is independent of your screen dimensions and excludes the countdown and controls.
+
+- Choose 16:9 for a stage screen, 9:16 for a phone, or 1:1, 4:3, 3:4 or 21:9. Custom sizes accept even dimensions from 128 to 4096 with up to 4096 × 2160 pixels in total. For centered text without the cover, choose **沉浸** and enable **歌词文字居中**.
+- Export a full track or set a start and end time in seconds. You can append 3, 5, 8 or 10 seconds of silent credits. The background video loops silently. Include your local recording at the selected volume or export without audio.
+- Choose MP4 (H.264, optional AAC) or WebM (VP9 or VP8, optional Opus) at 24, 25, 30, 50 or 60 fps. Try a short clip first. 4K depends on the browser and hardware. For large files, use **直接写入磁盘** to write directly to disk. Keep the window open.
+- Preview and export share a canvas renderer and use the current lyric timing and offset. Text wrapping and motion can differ slightly from the live display.
+
+![Offline lyric video compositor showing aspect ratios, output sizes and clip controls](docs/images/export.jpg)
+
 ## Files and synchronization
 
 | Input | Support |
@@ -75,8 +86,8 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-The build produces `dist/index.html` and `release/Stage-Lyrics.zip`. Playwright exercises the local file offline, two browser windows, responsive layouts up to 4K, playback, seeking, looping video, credits and configuration export. A separate loopback test uses browser file handles in origin-private storage in place of a native folder chooser.
+The build produces `dist/index.html` and `release/Stage-Lyrics.zip`. Playwright exercises the local file offline, two browser windows, responsive layouts up to 4K, playback, seeking, looping video, credits and configuration export. Export tests decode the generated files to check dimensions, duration, audio trim and silent credits. A separate loopback test uses browser file handles in origin-private storage in place of a native folder chooser.
 
 ## License
 
-Stage Lyrics is an independent project with no affiliation to Apple Inc. The code and original demo assets are available under [AGPL-3.0-only](LICENSE). Third-party components retain their own licenses. Use media you have permission to perform and display.
+Stage Lyrics is an independent project with no affiliation to Apple Inc. The code and original demo assets are available under [AGPL-3.0-only](LICENSE). Video export uses [Mediabunny](https://github.com/Vanilagy/mediabunny) and the @mediabunny/aac-encoder FFmpeg fallback. The release includes LGPL notices, source links and rebuild instructions under third-party/aac-encoder in the source folder. Third-party components retain their own licenses. Use media you have permission to perform and display.

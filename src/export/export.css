@@ -1,0 +1,339 @@
+.studio .exportBtn {
+  background: #c7abff14;
+  color: #cfbcff;
+}
+.render-modal {
+  --rim: #ffffff15;
+  --active: #c6b3ff;
+  --muted: #aaaab8;
+  margin: auto;
+  padding: 0;
+  color: #f5f3ff;
+  background: #1a1a21;
+  width: min(1040px, 95vw);
+  max-height: 94dvh;
+  border: 1px solid #ffffff1c;
+  border-radius: 18px;
+  box-shadow: 0 30px 100px #070612a8;
+  font-size: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff20 transparent;
+}
+.render-modal::backdrop {
+  background: #090810bf;
+  backdrop-filter: blur(7px);
+}
+.render-modal svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+}
+.render-modal button,
+.render-head,
+.render-head > div,
+.render-foot,
+.render-foot > div,
+.render-check,
+.render-scrub,
+.render-note,
+.render-range,
+.render-ok {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.render-head,
+.render-foot {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 17px 24px;
+}
+.render-head {
+  border-bottom: 1px solid var(--rim);
+}
+.render-head > div {
+  min-width: 0;
+  white-space: nowrap;
+}
+.render-head strong {
+  font-size: 17px;
+}
+.render-head span {
+  color: var(--muted);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 1px solid #ffffff21;
+  padding-left: 14px;
+  margin-left: 6px;
+}
+.render-head > div svg {
+  color: var(--active);
+  width: 21px;
+  height: 21px;
+}
+.render-head button {
+  padding: 6px;
+}
+.render-modal button {
+  border-radius: 8px;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.render-modal button:not(:disabled):hover {
+  background: #ffffff12;
+  color: white;
+}
+.render-modal button:disabled,
+.render-check:has(input:disabled) {
+  opacity: 0.45;
+}
+.render-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.render-left {
+  padding: 24px;
+  background: #131318;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 16px;
+}
+.render-view {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  background: #0c0c10;
+  border-radius: 11px;
+  min-height: 220px;
+  overflow: hidden;
+}
+.render-view canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.render-scrub,
+.render-note,
+.render-progress {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.render-scrub input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--active);
+  height: 5px;
+}
+.render-range button {
+  padding: 7px 13px;
+  color: #d7d5de;
+  font-size: 12px;
+  background: #ffffff0d;
+}
+.render-range button:last-child {
+  margin-left: auto;
+}
+.render-note {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  min-height: 24px;
+  flex-wrap: wrap;
+}
+.render-note a {
+  color: var(--active);
+}
+.render-error {
+  color: #ffbb9b;
+}
+.render-ok {
+  color: #a3eac6;
+}
+.render-progress > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--active);
+  font-size: 14px;
+}
+.render-progress progress {
+  margin-top: 15px;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--active);
+}
+.render-options {
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  border-left: 1px solid var(--rim);
+  padding: 22px 24px 18px;
+  color: #ceccd8;
+  font-size: 13px;
+}
+.render-options h4 {
+  margin: 0 0 11px;
+  font-weight: 500;
+}
+.render-options hr {
+  margin: 17px 0;
+  border: none;
+  border-top: 1px solid var(--rim);
+}
+.render-shapes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.render-shapes button {
+  font-size: 12px;
+  gap: 4px;
+  padding: 9px 1px;
+  background: #25252e;
+  border: 1px solid transparent;
+}
+.render-shapes button svg {
+  height: 14px;
+  width: 14px;
+}
+.render-shapes button[aria-pressed="true"] {
+  background: #b393ff25;
+  border-color: #b393ffa8;
+  color: #d7c6ff;
+}
+.render-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 15px;
+}
+.render-pair label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.render-options select,
+.render-options input[type="number"] {
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  background: #262630;
+  padding: 8px 10px;
+  min-width: 0;
+  width: 100%;
+  color: #f5f5fb;
+  font-variant-numeric: tabular-nums;
+}
+.render-options :is(select, input):focus-visible {
+  outline: 1px solid var(--active);
+}
+.render-options select,
+.render-check,
+.render-scrub input {
+  cursor: pointer;
+}
+.render-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0;
+}
+.render-line select {
+  width: 57%;
+}
+.render-check {
+  margin: 12px 0;
+}
+.render-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--active);
+}
+.render-foot {
+  border-top: 1px solid var(--rim);
+  background: #1d1d25;
+  position: sticky;
+  bottom: 0;
+}
+.render-foot > div {
+  color: #c0becc;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.render-foot button {
+  padding: 11px 16px;
+  white-space: nowrap;
+  flex: none;
+}
+.render-foot .render-go {
+  color: #201432;
+  background: var(--active);
+  font-weight: 600;
+}
+.render-modal .render-foot .render-go:not(:disabled):hover {
+  background: #deceff;
+  color: #18121e;
+}
+.render-cancel {
+  color: #ffddce;
+  background: #cf916a18;
+}
+.render-cancel svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 940px) {
+  .studio .headActions button {
+    padding: 9px;
+  }
+  .studio .headActions {
+    gap: 5px;
+  }
+}
+@media (max-width: 730px) {
+  .render-modal {
+    max-width: 96vw;
+  }
+  .render-body {
+    display: block;
+  }
+  .render-options,
+  .render-left {
+    padding: 17px;
+    border: 0;
+  }
+  .render-head,
+  .render-foot {
+    padding: 12px 14px;
+  }
+  .render-view {
+    min-height: 230px;
+  }
+  .render-foot > div {
+    font-size: 11px;
+  }
+  .render-foot > div svg {
+    display: none;
+  }
+  .render-foot button {
+    padding: 10px;
+  }
+  .render-head strong {
+    font-size: 15px;
+  }
+}
+.render-modal:has(.render-progress)::backdrop {
+  background: #0b0a10;
+  backdrop-filter: none;
+}
