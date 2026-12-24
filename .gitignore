@@ -14,3 +14,10 @@ test/run-*/
 *.mp4
 *.webm
 演出素材/
+.android/
+*.jks
+*.keystore
+*.apk
+*.aab
+native-out/
+private-dist/

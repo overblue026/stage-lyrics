@@ -181,7 +181,7 @@ try {
       "-i",
       ...args,
     ]);
-  ff("sine=frequency=340:duration=26", tmp + "/test.wav");
+  ff("anullsrc=r=48000:cl=stereo","-t","26", tmp + "/test.wav");
   ff(
     "testsrc2=size=160x90:rate=8:duration=1",
     "-c:v",

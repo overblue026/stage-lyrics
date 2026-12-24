@@ -1,17 +1,19 @@
 {
   "name": "stage-lyrics",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node package.mjs",
-    "test": "node test/stage.mjs && node test/export.mjs",
-    "test:export": "node test/export.mjs"
+    "build": "tsc --noEmit && vite build",
+    "test": "node test/stage.mjs && node test/phone.mjs && node test/export.mjs",
+    "test:export": "node test/export.mjs",
+    "windows": "node scripts/windows.mjs",
+    "android": "bash android/build.sh"
   },
   "dependencies": {
-    "@applemusic-like-lyrics/core": "^0.7.2",
+    "@applemusic-like-lyrics/core": "0.7.2",
     "@applemusic-like-lyrics/lyric": "^1.1.0",
     "@mediabunny/aac-encoder": "^1.66.8",
     "lucide-react": "^1.96.0",
@@ -31,7 +33,7 @@
     "vite": "^7.3.8",
     "vite-plugin-singlefile": "^2.3.4"
   },
-  "description": "Offline stage lyrics player for live shows, karaoke and dual-screen projection. Supports TTML, LRC and YRC.",
+  "description": "Offline Windows and Android stage lyrics player, TTML karaoke video export, dual-screen projection and two-block perspective editor.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/overblue026/stage-lyrics.git"
@@ -49,6 +51,11 @@
     "karaoke",
     "amll",
     "live-performance",
-    "dual-screen"
+    "dual-screen",
+    "android",
+    "windows",
+    "lyric-video",
+    "mediacodec",
+    "mp4-export"
   ]
 }

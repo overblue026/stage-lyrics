@@ -1,3 +1,4 @@
+import { controlled, subscribeFrame } from "./frames";
 import { useEffect, useRef, useState } from "react";
 import { type Settings, type Track, preset } from "./library";
 
@@ -17,7 +18,11 @@ function Flow({ palette, speed }: { palette: RGB[]; speed: number }) {
       raf = 0;
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
-      if (last && now - last < 50) return;
+      if (
+        c.ownerDocument.documentElement.classList.contains("encoding") ||
+        (last && now - last < 50)
+      )
+        return;
       if (last && rate.current === 0) {
         last = now;
         return;
@@ -26,6 +31,12 @@ function Flow({ palette, speed }: { palette: RGB[]; speed: number }) {
       last = now;
       paintFlow(g, frame, palette, t);
     };
+    if (controlled()) {
+      paintFlow(g, frame, palette, 0);
+      return subscribeFrame((ms) =>
+        paintFlow(g, frame, palette, (ms * 0.00022 * rate.current) / 100),
+      );
+    }
     draw(performance.now());
     return () => cancelAnimationFrame(raf);
   }, [palette]);
@@ -85,21 +96,32 @@ export function Backdrop({
         {flow ? (
           <Flow palette={palette} speed={s.flow} />
         ) : s.backdrop === "video" ? (
-          <video
-            key={src}
-            src={src}
-            playsInline
-            autoPlay
-            muted
-            loop
-            controls={false}
-            disablePictureInPicture
-            style={{ objectFit: s.fit === "contain" ? "contain" : "cover" }}
-            onError={() => {
-              failed(src!);
-              onError("背景视频无法播放，已使用流体背景");
-            }}
-          />
+          controlled() ? (
+            <canvas
+              id="movie-frame"
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: s.fit === "contain" ? "contain" : "cover",
+              }}
+            />
+          ) : (
+            <video
+              key={src}
+              src={src}
+              playsInline
+              autoPlay
+              muted
+              loop
+              controls={false}
+              disablePictureInPicture
+              style={{ objectFit: s.fit === "contain" ? "contain" : "cover" }}
+              onError={() => {
+                failed(src!);
+                onError("背景视频无法播放，已使用流体背景");
+              }}
+            />
+          )
         ) : s.backdrop === "image" ? (
           <img
             src={src}

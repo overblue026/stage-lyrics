@@ -14,14 +14,9 @@ import {
 } from "lucide-react";
 import { clock, clamp, type Track, type Settings } from "../library";
 import type { Transport } from "../transport";
-import { compositor } from "./compositor";
-import {
-  encode,
-  videoBitrate,
-  movie,
-  type Container,
-  type Plan,
-} from "./encode";
+import { call, mobile } from "../native";
+import { Preview } from "./Preview";
+import { encode, videoBitrate, type Container, type Plan } from "./encode";
 import "./export.css";
 
 type Props = {
@@ -78,14 +73,14 @@ function ExportDialog({
   deck,
   close,
 }: Props & { close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null),
-    preview = useRef<HTMLCanvasElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const thumbnail = useRef<HTMLCanvasElement>(null);
   const cancel = useRef<AbortController | null>(null);
   const [settings] = useState(initial);
   const [shape, setShape] = useState("16:9"),
     [quality, setQuality] = useState(1080);
   const [custom, dimensions] = useState([1920, 1080]);
-  const [fps, rate] = useState(30),
+  const [fps, rate] = useState(mobile ? 30 : 60),
     [format, container] = useState<Container>("mp4");
   const [length] = useState(() => trim(deck.duration));
   const [from, begin] = useState(0),
@@ -99,19 +94,31 @@ function ExportDialog({
     () => ({ ...settings, centerText: center }),
     [settings, center],
   );
-  const [direct, disk] = useState<boolean | null>(null);
+  const [precise, mode] = useState(false),
+    [mbps, qualityRate] = useState(0),
+    [play, playing] = useState(false);
   const [progress, report] = useState<{ percent: number; step: string } | null>(
     null,
   );
   const [status, say] = useState(""),
-    [fail, error] = useState(""),
-    [previewError, warn] = useState("");
-  const [result, done] = useState<{ url: string; name: string } | null>(null);
+    [fail, error] = useState("");
   const [width, height] = shape === "自定义" ? custom : dims(shape, quality);
-  const plan = { width, height, fps, format, from, to, tail, sound };
+  const [compatible, fallback] = useState(false);
+  const [available, support] = useState<boolean | null>(mobile ? null : true);
+  const plan = {
+    compatible,
+    width,
+    height,
+    fps,
+    format,
+    from,
+    to,
+    tail,
+    sound,
+    precise,
+    mbps,
+  };
   const size = volume(plan);
-  const writable = typeof window.showSaveFilePicker === "function";
-  const stream = writable && (direct ?? size > 400);
   const running = progress !== null;
   const valid = acceptable(width, height);
   const badSize = !valid
@@ -121,12 +128,49 @@ function ExportDialog({
     from < 0 || to > length || to - from + 1e-8 < 1 / fps
       ? "请检查起点和终点，导出区间至少需要一帧。"
       : "";
+  useEffect(() => {
+    if (!mobile || !valid) return;
+    let cancelled = false;
+    support(null);
+    call("capable", { width, height, fps, format })
+      .then((x) => {
+        if (!cancelled) support(x);
+      })
+      .catch(() => {
+        if (!cancelled) support(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [width, height, fps, format, valid]);
   const issue =
     badSize ||
     badTime ||
-    (!stream && size > 1400
-      ? "文件较大，请直接写入磁盘、缩短片段或降低分辨率。"
-      : "");
+    (available === null
+      ? "正在检查本机编码器…"
+      : available
+        ? ""
+        : "本机编码器不支持此组合，请降低分辨率、帧率或切换格式。");
+  useLayoutEffect(() => {
+    if (!running) return;
+    document.documentElement.classList.add("encoding");
+    return () => document.documentElement.classList.remove("encoding");
+  }, [running]);
+  const limit = running ? Math.min(1, 540 / Math.max(width, height)) : 1;
+  useEffect(() => {
+    if (!play) return;
+    const start = performance.now(),
+      cue = at >= to + tail || at < from ? from : at;
+    let handle = 0;
+    const tick = () => {
+      const t = cue + (performance.now() - start) / 1000;
+      time(Math.min(t, to + tail));
+      if (t >= to + tail) playing(false);
+      else handle = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(handle);
+  }, [play, from, to, tail]);
   const range = (start: number, stop: number) => {
     resetMessage();
     begin(start);
@@ -146,12 +190,6 @@ function ExportDialog({
       el.close();
     };
   }, []);
-  useEffect(
-    () => () => {
-      if (result) URL.revokeObjectURL(result.url);
-    },
-    [result],
-  );
   useEffect(() => {
     if (!running) return;
     const check = (e: BeforeUnloadEvent) => {
@@ -161,53 +199,14 @@ function ExportDialog({
     window.addEventListener("beforeunload", check);
     return () => window.removeEventListener("beforeunload", check);
   }, [running]);
-  const render = useRef<ReturnType<typeof compositor> | null>(null);
-  const video = useRef<ReturnType<typeof movie> | null>(null);
-  useLayoutEffect(() => {
-    if (!valid) return;
-    const c = preview.current!;
-    c.width = width;
-    c.height = height;
-    const renderer = compositor(c, track, s, length);
-    const source = movie(track, s);
-    // The slider effect will display any loading errors.
-    renderer.catch(() => {});
-    source.catch(() => {});
-    render.current = renderer;
-    video.current = source;
-    return () => {
-      source.then((v) => v?.dispose()).catch(() => {});
-    };
-  }, [track, s, width, height, length, valid]);
-  useEffect(() => {
-    if (running || !valid) return;
-    let skip = false;
-    const update = async () => {
-      try {
-        const [draw, bg] = await Promise.all([render.current!, video.current!]);
-        if (skip) return;
-        const img = await bg?.at(at);
-        if (!skip && !cancel.current) {
-          draw(at, tail > 0 && at >= to && at <= to + tail ? to : length, img);
-          warn("");
-        }
-      } catch (e) {
-        if (!skip) warn(message(e));
-      }
-    };
-    const id = setTimeout(update, 35);
-    return () => {
-      skip = true;
-      clearTimeout(id);
-    };
-  }, [at, to, tail, length, running, width, height, s, valid]);
   const resetMessage = () => {
     say("");
     error("");
-    done(null);
   };
   async function start() {
+    playing(false);
     if (issue || cancel.current) return;
+    if (dialog.current) dialog.current.scrollTop = 0;
     resetMessage();
     const name =
       (track.title || "Stage Lyrics").replace(/[\\/:*?"<>|]/g, "_") +
@@ -221,42 +220,28 @@ function ExportDialog({
     cancel.current = abort;
     report({ percent: 0, step: "准备合成" });
     try {
-      const handle = stream
-        ? await window.showSaveFilePicker({
-            suggestedName: name,
-            types: [
-              {
-                description: format.toUpperCase() + " 视频",
-                accept:
-                  format === "mp4"
-                    ? { "video/mp4": [".mp4"] }
-                    : { "video/webm": [".webm"] },
-              },
-            ],
-          })
-        : undefined;
-      const result = await encode(
+      const saved = await encode(
         track,
         s,
         length,
         plan,
         abort.signal,
-        (percent, step, c) => {
-          if (abort.signal.aborted) return;
-          if (c) preview.current?.getContext("2d")?.drawImage(c, 0, 0);
-          report({ percent, step });
+        (percent, step, sec) => {
+          if (!abort.signal.aborted) {
+            report({ percent, step });
+            if (sec !== undefined) time(sec);
+          }
         },
-        handle,
+        name,
+        (frame) => {
+          const canvas = thumbnail.current;
+          if (canvas)
+            canvas
+              .getContext("2d")
+              ?.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        },
       );
-      if (result) {
-        const url = URL.createObjectURL(result);
-        done({ url, name });
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = name;
-        a.click();
-        say("合成完成，已发起下载");
-      } else say("已保存到 " + handle?.name);
+      say("已保存到 " + saved);
     } catch (e) {
       if (abort.signal.aborted || (e as Error).name === "AbortError")
         say("已取消导出");
@@ -274,7 +259,7 @@ function ExportDialog({
   const previewTime = clamp(at, 0, previewEnd);
   return (
     <dialog
-      className="render-modal"
+      className={"render-modal" + (running ? " busy" : "")}
       aria-label="合成导出"
       ref={dialog}
       onCancel={(e) => {
@@ -295,7 +280,37 @@ function ExportDialog({
       <div className="render-body">
         <div className="render-left">
           <div className="render-view">
-            <canvas ref={preview} hidden={!valid} aria-label="合成预览" />
+            {running && (
+              <div className="render-still">
+                {mobile ? (
+                  <>
+                    <Film />
+                    <strong>本机合成中</strong>
+                    <span>
+                      {width} × {height} · {fps} fps
+                    </span>
+                  </>
+                ) : (
+                  <canvas
+                    ref={thumbnail}
+                    width={Math.round(width * limit)}
+                    height={Math.round(height * limit)}
+                  />
+                )}
+              </div>
+            )}
+            {valid && !running && (
+              <Preview
+                t={track}
+                s={s}
+                width={Math.round(width * limit)}
+                height={Math.round(height * limit)}
+                sec={at}
+                duration={length}
+                end={tail > 0 && at >= to && at <= to + tail ? to : length}
+                play={play}
+              />
+            )}
             {!valid && <span>请检查分辨率</span>}
           </div>
           {running ? (
@@ -322,6 +337,9 @@ function ExportDialog({
                 <span>{clock(previewEnd)}</span>
               </div>
               <div className="render-range">
+                <button onClick={() => playing(!play)}>
+                  {play ? "暂停" : "试看"}
+                </button>
                 <button
                   onClick={() => range(trim(at), to)}
                   disabled={to - trim(at) < 1 / fps}
@@ -339,10 +357,8 @@ function ExportDialog({
             </>
           )}
           <div className="render-note" role="status">
-            {issue || previewError || fail ? (
-              <span className="render-error">
-                {issue || previewError || fail}
-              </span>
+            {issue || fail ? (
+              <span className="render-error">{issue || fail}</span>
             ) : status ? (
               <span className="render-ok">
                 <Check />
@@ -355,11 +371,6 @@ function ExportDialog({
             ) : (
               "当前曲目没有音频，将生成无声视频。可在「曲目」中导入本地音频。"
             )}
-            {result && (
-              <a download={result.name} href={result.url}>
-                再次下载
-              </a>
-            )}
           </div>
         </div>
         <fieldset
@@ -367,6 +378,25 @@ function ExportDialog({
           disabled={running}
           onChange={resetMessage}
         >
+          <div className="modes render-shapes" style={{ marginBottom: 18 }}>
+            {["快速合成", "精确逐帧"].map((v, i) => (
+              <button
+                key={v}
+                aria-pressed={Number(precise) === i}
+                onClick={() => {
+                  resetMessage();
+                  mode(!!i);
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <p className="render-tip">
+            {precise
+              ? "逐帧计算转场和字效，适合 4K、延音和复杂透视。"
+              : "按播放速度合成。设备较慢时自动放慢，保留所有帧。"}
+          </p>
           <h4>画幅比例</h4>
           <div className="render-shapes">
             {shapes.map((v, i) => {
@@ -523,14 +553,28 @@ function ExportDialog({
             />
             包含歌曲音频{canSound ? " · " + s.volume + "%" : "（未导入）"}
           </label>
-          {writable && (
+          <label className="render-line">
+            目标码率
+            <select
+              aria-label="目标码率"
+              value={mbps}
+              onChange={(e) => qualityRate(+e.target.value)}
+            >
+              {[0, 6, 12, 24, 35, 50, 80, 100].map((v) => (
+                <option value={v} key={v}>
+                  {v ? v + " Mbps" : "自动"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!mobile && (
             <label className="render-check">
               <input
                 type="checkbox"
-                checked={stream}
-                onChange={(e) => disk(e.target.checked)}
+                checked={compatible}
+                onChange={(e) => fallback(e.target.checked)}
               />
-              直接写入磁盘，适合大文件
+              兼容模式 · 关闭共享纹理和硬件优先
             </label>
           )}
         </fieldset>
@@ -555,11 +599,7 @@ function ExportDialog({
             取消导出
           </button>
         ) : (
-          <button
-            className="render-go"
-            onClick={start}
-            disabled={!!issue || !!previewError}
-          >
+          <button className="render-go" onClick={start} disabled={!!issue}>
             <Download />
             开始合成
             <ChevronRight />

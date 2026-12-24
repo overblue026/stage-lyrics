@@ -13,6 +13,12 @@ import cover2 from "./assets/midnight.jpg";
 export const defaults = {
   showCover: true,
   centerText: false,
+  sustain: 700,
+  glow: 225,
+  lift: 145,
+  enlarge: 185,
+  contrast: 34,
+  layouts: "",
   position: "right",
   width: 58,
   coverSize: 100,
@@ -246,6 +252,11 @@ const validPath = (s: unknown): s is string =>
     );
 function settings(data: Partial<Settings> = {}): Partial<Settings> {
   const limits: Partial<Record<keyof Settings, [number, number]>> = {
+    sustain: [450, 1800],
+    glow: [0, 350],
+    lift: [0, 250],
+    enlarge: [0, 300],
+    contrast: [10, 80],
     width: [30, 90],
     coverSize: [70, 115],
     margin: [4, 16],

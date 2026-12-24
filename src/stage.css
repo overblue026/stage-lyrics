@@ -260,7 +260,7 @@ button:focus-visible {
   --bright-mask-alpha: var(--dim);
 }
 .lyrics [class*="_lyricMainLineBright"] {
-  --dark-mask-alpha: 0.53;
+  --dark-mask-alpha: var(--unlit, 0.34);
 }
 .lyrics [class*="_lyricBgLine"] {
   opacity: 0.73;
@@ -344,4 +344,20 @@ button:focus-visible {
 }
 .stage.centered .lyrics [class*="_lyricLineWrapper"] {
   align-items: center;
+}
+
+/* 1.25 peak scale with a center pivot needs at least .158em of inset on either side. */
+.lyrics .dom [data-amll-role="interlude-dot-container"] {
+  padding-inline: 0.23em;
+}
+.stage.centered .lyrics [data-amll-role="interlude-dot-container"] {
+  left: 50%;
+  translate: -50% 0;
+}
+/* AMLL already virtualizes its rows. Chromium can cull every row under a
+   projective parent when content-visibility:auto is enabled. */
+.lyricGroup [data-amll-role="line"],
+.lyricGroup [class*="_lyricLine"]:not([class*="Wrapper"]) {
+  content-visibility: visible;
+  backface-visibility: visible;
 }

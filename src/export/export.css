@@ -113,7 +113,7 @@
   min-height: 220px;
   overflow: hidden;
 }
-.render-view canvas {
+.render-view > canvas {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -336,4 +336,81 @@
 .render-modal:has(.render-progress)::backdrop {
   background: #0b0a10;
   backdrop-filter: none;
+}
+.render-tip {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #aaaab8;
+  margin: -6px 0 18px;
+}
+.render-modal.busy::backdrop {
+  backdrop-filter: none;
+  background: #0d0c13f5;
+}
+.encoding #root {
+  visibility: hidden;
+}
+.render-still {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  background: #12121a;
+  color: #c6b3ff;
+}
+.render-still span {
+  color: #9894a5;
+  font-size: 12px;
+}
+.render-still svg {
+  width: 38px;
+  height: 38px;
+}
+.render-still canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.render-options .modes.render-shapes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 14px;
+}
+@media (min-width: 731px) and (min-height: 500px) {
+  .render-options {
+    overflow-y: auto;
+    max-height: min(710px, calc(94dvh - 143px));
+    scrollbar-width: thin;
+  }
+  .render-body {
+    grid-template-columns: minmax(0, 1fr) min(40%, 360px);
+  }
+}
+@media (max-width: 730px) {
+  .render-modal.busy .render-options {
+    display: none;
+  }
+  .render-modal .render-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #1a1a21;
+  }
+  .render-left {
+    gap: 12px;
+  }
+  .render-options .render-check {
+    min-height: 32px;
+  }
+}
+@media (max-height: 499px) {
+  .render-modal.busy .render-body {
+    display: block;
+  }
+  .render-modal.busy .render-options {
+    display: none;
+  }
 }

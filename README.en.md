@@ -1,93 +1,48 @@
-# Stage Lyrics — offline lyrics player for live performances
+# Stage Lyrics · Offline lyric video maker and stage player
 
-[简体中文](README.md) · [Download the portable ZIP](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics.zip) · [Releases](https://github.com/overblue026/stage-lyrics/releases) · [Report an issue](https://github.com/overblue026/stage-lyrics/issues)
+[中文说明](README.md) · [Windows x64 portable ZIP](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Windows-x64.zip) · [Android APK](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Android.apk)
 
-Stage Lyrics plays a local backing track and projects synchronized lyrics onto a second screen. The operator gets a setlist, a live preview, a countdown and the next line. The audience sees only the stage layout. It also works on one screen for rehearsals and karaoke.
+Stage Lyrics plays local backing tracks and projects Apple Music-style synchronized lyrics for live shows, karaoke, rehearsals and LED walls. It can also render MP4 or WebM lyric videos on the device. The interface is in Chinese. No subscription, server, network connection or external encoding program is needed to run it.
 
-![A local song playing with word-by-word highlighting and a fluid album background](docs/images/preview.webp)
+![Stage Lyrics with word-level highlighting and synchronized vocals](docs/images/preview.webp)
 
-## Run a show without Wi-Fi
+## First show
 
-1. Download **Stage-Lyrics.zip** from Releases and extract it. Choose the packaged ZIP, since GitHub's source archives require a build.
-2. Open **打开播放器.html** in desktop Chrome or Edge. Press **S** or right-click the stage to open the console. The interface is in Simplified Chinese. The two original demos are silent so you can check the display without a recording.
-3. Click **＋** in the setlist. In **曲目** (track), add your local audio, timed lyrics and cover. Use **保存** (save) and select an empty folder to store the media and playlist together.
-4. Set the operating system to **Extend** displays. Click **独立舞台** (separate stage), allow the popup, move it to the projector or LED wall and press **F** in that window. Keep the main window open and visible. Only the main window outputs audio.
-5. Click **演出前检查** (preflight), then rehearse with the actual speakers and screen. Click **锁定** (lock) to prevent accidental seeking, song changes and edits.
+1. On Windows 10 or 11 x64, extract the entire archive and launch `Stage Lyrics.exe`. Press **S** or right-click to open the console. On Android 10 or later, install the APK and long-press an empty area of the stage. A current Android System WebView is recommended.
+2. Choose 曲目 to import an audio track, cover and timed lyrics. The included examples are silent. Use recordings you have permission to play. Plain LRC provides line timing. Enhanced LRC, YRC and word-timed TTML support word highlighting. For alternating duet lines and smaller background vocals, use TTML with singer and harmony tags.
+3. Select 保存 and choose a new show folder. Copy the entire folder to move a show. Use 打开文件夹 to reopen it. Existing version 1 playlists and folders with one song per subdirectory are supported.
+4. Click the cover or press Space. The first start and replay wait ten seconds by default. A second click cancels the countdown. Pause and resume are immediate. Change the delay in 其他.
+5. On Windows use Extend mode, choose 独立舞台, move the output window onto the projector and press **F**. The console controls audio. On Android the connected display must be available as a separate presentation display.
 
-To move to another computer, copy the HTML file and the entire saved folder together. On the new computer, open the HTML, press **S**, click **打开文件夹** (open folder) and choose the directory containing `playlist.json`. The browser may ask for permission again.
-
-![Operator view with setlist, live preview, next line and lyric settings](docs/images/console.jpg)
-
-## Controls
-
-| Key | Action |
+| Keyboard | Action |
 | --- | --- |
-| Space or cover click | Start after a 10-second delay. Press again to cancel. Pause and resume are immediate. |
-| S | Open the console or return to the stage in single-screen mode |
-| F | Toggle fullscreen in the current window |
-| Left / Right | Seek by five seconds |
-| Shift + Left / Right | Cue the previous or next song without autoplay |
-| R | Reset to the beginning |
+| S / F | Console / fullscreen |
+| Space / R | Toggle playback / reset to start |
+| Left / Right | Seek five seconds |
+| Shift + Left / Right | Previous / next song |
 | B | Black out the stage while audio continues |
 
-The **其他** tab changes the start delay from 0 to 30 seconds. The **结束** tab sets performer credits. They stay on screen at the end until you cue another track or restart.
+## Edit the stage
 
-## Choose a layout
+Open 布局 → 编辑双区块画布. Choose the destination aspect ratio, then position the album and lyric blocks within adjustable margins. Drag corners for perspective, pinch to resize, or use the numeric sliders. Snap to the center and adjacent edges. Hold Alt to suspend snapping. Each block has separate opacity, brightness, shadow, glow color and softness controls. Apply and save the show to retain layouts for multiple aspect ratios.
 
-- **经典** (classic) places the cover, title and artist on the left and scrolling lyrics on the right.
-- **舞台** (stage) hides the cover, metadata and progress bar. Add a video under **背景** (background). It loops silently, independently of the song. You can align the lyric area left, center or right.
-- **沉浸** (immersive) centers the lyrics for a dedicated projector or confidence monitor.
+![Perspective editor with safety guides, independent light and shadow controls](docs/images/editor.jpg)
 
-![Stage layout with a clear area on the left and timed lyrics on the right](docs/images/lyrics-only.jpg)
+The 歌词 panel controls word lift, sustained note duration, enlargement, glow, spring behavior, blur, translations, duet and harmony display. Hide the cover for a lyrics-only layout over a looping muted video. Use 结束 for end credits.
 
-## Export a synchronized lyric video offline
+## Export locally
 
-Press **S → 导出视频** (export video) and scrub the preview. Pick an aspect ratio, resolution and frame rate, then click **开始合成** (start export). The app renders each frame locally. The output is independent of your screen dimensions and excludes the countdown and controls.
+Open 导出视频. Select 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 or a custom even size. Choose frame rate, bitrate, in and out points, end credits and audio. Check a short excerpt before committing to a full song.
 
-- Choose 16:9 for a stage screen, 9:16 for a phone, or 1:1, 4:3, 3:4 or 21:9. Custom sizes accept even dimensions from 128 to 4096 with up to 4096 × 2160 pixels in total. For centered text without the cover, choose **沉浸** and enable **歌词文字居中**.
-- Export a full track or set a start and end time in seconds. You can append 3, 5, 8 or 10 seconds of silent credits. The background video loops silently. Include your local recording at the selected volume or export without audio.
-- Choose MP4 (H.264, optional AAC) or WebM (VP9 or VP8, optional Opus) at 24, 25, 30, 50 or 60 fps. Try a short clip first. 4K depends on the browser and hardware. For large files, use **直接写入磁盘** to write directly to disk. Keep the window open.
-- Preview and export share a canvas renderer and use the current lyric timing and offset. Text wrapping and motion can differ slightly from the live display.
+- 快速合成 targets playback speed. 精确逐帧 advances the spring and word animations on a stepped timeline, with extra simulation steps at lower output rates. Both run the same AMLL stage as playback. The renderer waits for each requested frame, so slower devices may take longer than playback.
+- Windows uses Electron offscreen rendering, WebCodecs and Mediabunny. Compatible drivers can share GPU textures. Use 兼容模式 if texture sharing causes problems. Choose where to save the result.
+- Android uses an app-owned virtual display, OpenGL ES, MediaCodec and MediaMuxer. The app does not record your screen. Stay in the foreground and leave space for temporary files. Look in Movies/Stage Lyrics for the result.
+- H.264/AAC MP4 and VP8 or VP9/Opus WebM availability depends on your device. 4K and 60 fps are device-dependent. The Linux Electron software path has been tested with real outputs including a short 4K sample. The APK passes signature verification. Windows GPU sharing and Android device playback and encoding still require hardware testing.
 
-![Offline lyric video compositor showing aspect ratios, output sizes and clip controls](docs/images/export.jpg)
+![Offline export settings with live stage preview](docs/images/export.jpg)
 
-## Files and synchronization
+## Build and license
 
-| Input | Support |
-| --- | --- |
-| [TTML sample](src/assets/afterglow.ttml) | Word timing, alternating duet lines, smaller backing vocals and translations when present in the file |
-| Enhanced LRC, ESLRC, YRC | Word or syllable timing supplied by the file |
-| Standard LRC | Line timing, preferably UTF-8 |
-| Audio | MP3, WAV, FLAC, M4A, OGG, AAC, Opus, subject to browser support |
-| Background | MP4, WebM, M4V, still images, solid color or a moving cover-derived gradient |
+Use Node.js 22.12+ or 24 with npm. Run `npm ci`, then `npm run build`. Use `npm run windows` for the Windows archive. The Android build uses JDK 21, Android SDK 35, Kotlin 2.1.21 and `npm run android` on Linux. See [build and testing instructions](docs/BUILD.md) for environment variables, signing and validation.
 
-For a show with several tracks, create one subfolder per song. Put `music.mp3`, `lyrics.ttml`, `cover.jpg` and optionally `background.mp4` in each. Open the parent directory from the console. Without an existing playlist, the app scans the root and its immediate subfolders.
-
-**Do I need an Apple Music account?** No. Stage Lyrics reads local media and uses [AMLL](https://github.com/amll-dev/applemusic-like-lyrics) for Apple Music–style lyric animation. It does not access streaming accounts or play DRM-protected files.
-
-**Can it generate lyrics from audio?** It renders timestamps you provide. For custom word timing, duet and harmony annotations, see [AMLL TTML Tool](https://github.com/amll-dev/amll-ttml-tool).
-
-**How do I compensate for sound system latency?** In **歌词** (lyrics), adjust **歌词偏移** (offset). Positive values show lyrics earlier. Negative values show them later. If the timing jumps after a cut, use a matching recording or retime that section.
-
-## Build and test
-
-Use Node.js 22.12+ or 24 and npm. Development dependencies require a network connection. The packaged player runs directly from disk.
-
-```sh
-npm ci
-npm run dev
-```
-
-For a release build and browser tests, install FFmpeg on your PATH and run the following commands.
-
-```sh
-npm run build
-npx playwright install chromium --only-shell
-npm test
-```
-
-The build produces `dist/index.html` and `release/Stage-Lyrics.zip`. Playwright exercises the local file offline, two browser windows, responsive layouts up to 4K, playback, seeking, looping video, credits and configuration export. Export tests decode the generated files to check dimensions, duration, audio trim and silent credits. A separate loopback test uses browser file handles in origin-private storage in place of a native folder chooser.
-
-## License
-
-Stage Lyrics is an independent project with no affiliation to Apple Inc. The code and original demo assets are available under [AGPL-3.0-only](LICENSE). Video export uses [Mediabunny](https://github.com/Vanilagy/mediabunny) and the @mediabunny/aac-encoder FFmpeg fallback. The release includes LGPL notices, source links and rebuild instructions under third-party/aac-encoder in the source folder. Third-party components retain their own licenses. Use media you have permission to perform and display.
+Stage Lyrics uses [AMLL](https://github.com/amll-dev/applemusic-like-lyrics), React, Vite, Electron, Kotlin, Lucide and [Mediabunny](https://github.com/Vanilagy/mediabunny). See [AGPL-3.0-only](LICENSE) and the bundled NOTICE.txt for component licenses and the AAC encoder's FFmpeg source information. This independent project is unaffiliated with Apple Inc.

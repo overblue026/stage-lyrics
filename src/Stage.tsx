@@ -1,3 +1,12 @@
+import {
+  appearance,
+  layouts,
+  warp,
+  albumAspect,
+  fit,
+  keyFor,
+} from "./geometry";
+import { controlled, subscribeFrame } from "./frames";
 import { stageLayout } from "./layout";
 import {
   useEffect,
@@ -84,17 +93,32 @@ function Lyrics({
     const root = host.current!;
     const p = new LyricPlayer();
     player.current = p;
+    Object.assign(p, {
+      motion: {
+        sustain: s.sustain,
+        glow: s.glow,
+        lift: s.lift,
+        enlarge: s.enlarge,
+      },
+    });
+    if (controlled()) p.setEnableAutoSeekDetection(false);
     root.appendChild(p.getElement());
     p.setAlignAnchor("center");
     p.setAlignPosition(0.5);
     p.setAlwaysPostpositionBackground(true);
-    let last = performance.now(),
+    let last = controlled() ? 0 : performance.now(),
       tick = 0,
       seek = -1,
       playing = true,
       lastTime = -1,
       prevOffset = 0;
     const frame = (now: number) => {
+      if (root.ownerDocument.documentElement.classList.contains("encoding")) {
+        last = now;
+        seek = -1;
+        tick = requestAnimationFrame(frame);
+        return;
+      }
       const time = Math.max(0, deck.now() * 1000 + offset.current);
       const jump = seek !== deck.seekId || prevOffset !== offset.current;
       const run = deck.phase === "playing";
@@ -109,21 +133,23 @@ function Lyrics({
       prevOffset = offset.current;
       p.update(clamp(now - last, 0, 80));
       last = now;
-      tick = requestAnimationFrame(frame);
+      if (!controlled()) tick = requestAnimationFrame(frame);
     };
-    tick = requestAnimationFrame(frame);
+    const off = subscribeFrame(frame);
+    if (!controlled()) tick = requestAnimationFrame(frame);
     return () => {
+      off();
       cancelAnimationFrame(tick);
       p.dispose();
       root.replaceChildren();
       player.current = null;
     };
-  }, [deck]);
+  }, [deck, s.sustain, s.glow, s.lift, s.enlarge]);
   useLayoutEffect(() => {
     const p = player.current!;
     p.setLyricLines(data, Math.max(0, deck.now() * 1000 + offset.current));
     p.setCurrentTime(Math.max(0, deck.now() * 1000 + offset.current), true);
-  }, [data, deck]);
+  }, [data, deck, s.sustain, s.glow, s.lift, s.enlarge]);
   useLayoutEffect(() => {
     const p = player.current!,
       v = s.speed / 100;
@@ -132,7 +158,17 @@ function Lyrics({
     p.setEnableSpring(s.spring);
     p.setLinePosYSpringParams({ stiffness: 90 * v * v, damping: 15 * v });
     p.setWordFadeWidth(s.fade / 100);
-  }, [s.blur, s.scale, s.spring, s.speed, s.fade]);
+  }, [
+    s.blur,
+    s.scale,
+    s.spring,
+    s.speed,
+    s.fade,
+    s.sustain,
+    s.glow,
+    s.lift,
+    s.enlarge,
+  ]);
   useLayoutEffect(() => {
     player.current?.onResize();
   }, [s.size, s.font, s.spacing, s.harmonySize, s.weight]);
@@ -175,10 +211,14 @@ export function Progress({
           clock(pos) + " / " + clock(length),
         );
       }
-      frame = requestAnimationFrame(update);
+      if (!controlled()) frame = requestAnimationFrame(update);
     };
     update();
-    return () => cancelAnimationFrame(frame);
+    const off = subscribeFrame(update);
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+    };
   }, [deck, studio, s.times, deck.duration]);
   return (
     <div
@@ -230,9 +270,10 @@ export function Stage({
   const [{ w, h }, set] = useState({ w: innerWidth, h: innerHeight });
   useLayoutEffect(() => {
     const root = el.current!;
-    const ro = new ResizeObserver(() =>
-      set({ w: root.clientWidth, h: root.clientHeight }),
-    );
+    const ro = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry.contentRect;
+      if (w && h) set({ w, h });
+    });
     ro.observe(root);
     return () => ro.disconnect();
   }, []);
@@ -305,6 +346,39 @@ export function Stage({
     verseTop,
     creditSize,
   } = stageLayout(w, h, s);
+  const scene = useMemo(
+    () => layouts(s.layouts)[keyFor(w / h)],
+    [s.layouts, w, h],
+  );
+  const albumLook = appearance(scene, "album");
+  const albumTransform = scene
+    ? {
+        top: 0,
+        left: 0,
+        transformOrigin: "0 0",
+        transform: warp(
+          fit(scene.album, scene.safe),
+          w,
+          h,
+          size,
+          size * albumAspect(portrait, s),
+        ),
+      }
+    : {};
+  const groupH = bar ? h - verseTop - area * 0.035 : lh;
+  const group: CSSProperties = scene
+    ? {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        width: lyricW,
+        height: groupH,
+        transformOrigin: "0 0",
+        transform: warp(fit(scene.verse, scene.safe), w, h, lyricW, groupH),
+        pointerEvents: "none",
+        ...appearance(scene, "verse"),
+      }
+    : { display: "contents" };
   const props = {
     "--font": font + "px",
     "--lyric-color": s.color,
@@ -312,6 +386,7 @@ export function Stage({
     "--space": s.spacing * 0.004 + "em",
     "--harmony": s.harmonySize / 100,
     "--dim": s.dim / 100,
+    "--unlit": s.contrast / 100,
     "--credit": creditSize + "px",
     "--fade": s.creditFade + "ms",
     fontFamily: family,
@@ -342,7 +417,9 @@ export function Stage({
             left: portrait ? (w - size) / 2 : left,
             top: portrait ? h * 0.043 : "50%",
             transform: portrait ? "none" : "translateY(-50%)",
-            opacity: full ? 0 : 1,
+            ...albumTransform,
+            ...albumLook,
+            opacity: full ? 0 : albumLook.opacity,
           }}
         >
           <button
@@ -368,41 +445,54 @@ export function Stage({
           {s.bar === "cover" && <Progress deck={deck} s={s} locked={locked} />}
         </div>
       )}
-      <div
-        className="verse"
-        style={{
-          left: x,
-          width: lyricW,
-          top: verseTop,
-          height: lh,
-        }}
-      >
-        <Lyrics lines={lines} s={s} deck={deck} />
-      </div>
-      {bar && (
+      <div className="lyricGroup" style={group}>
         <div
-          className="barRight"
+          className="verse"
           style={{
-            left: x,
+            left: scene ? 0 : x,
             width: lyricW,
-            bottom: area * 0.046,
-            opacity: full ? 0 : 1,
+            top: scene ? 0 : verseTop,
+            height: lh,
           }}
         >
-          <Progress s={s} deck={deck} locked={locked} />
+          <Lyrics lines={lines} s={s} deck={deck} />
+        </div>
+        {bar && (
+          <div
+            className="barRight"
+            style={{
+              left: scene ? 0 : x,
+              width: lyricW,
+              bottom: scene ? 0 : area * 0.046,
+              pointerEvents: "auto",
+              opacity: full ? 0 : 1,
+            }}
+          >
+            <Progress s={s} deck={deck} locked={locked} />
+          </div>
+        )}
+        {scene && !full && (
+          <div
+            className="credits"
+            style={{ inset: 0, bottom: bar ? "12%" : 0 }}
+          >
+            <Fitted>{credit}</Fitted>
+          </div>
+        )}
+      </div>
+      {(!scene || full) && (
+        <div
+          className="credits"
+          style={{
+            left: full ? 0 : x,
+            width: full ? w : lyricW,
+            top: full ? 0 : y,
+            height: full ? h : area * (bar ? 0.9 : 1),
+          }}
+        >
+          <Fitted>{credit}</Fitted>
         </div>
       )}
-      <div
-        className="credits"
-        style={{
-          left: full ? 0 : x,
-          width: full ? w : lyricW,
-          top: full ? 0 : y,
-          height: full ? h : area * (bar ? 0.9 : 1),
-        }}
-      >
-        <Fitted>{credit}</Fitted>
-      </div>
       {black && <div className="blackout" />}
     </div>
   );

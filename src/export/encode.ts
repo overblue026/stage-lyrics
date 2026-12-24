@@ -1,9 +1,9 @@
 import {
   AudioBufferSource,
   BlobSource,
-  BufferTarget,
   CanvasSink,
-  CanvasSource,
+  VideoSample,
+  VideoSampleSource,
   canEncodeAudio,
   canEncodeVideo,
   Input,
@@ -18,7 +18,7 @@ import {
 } from "mediabunny";
 import { registerAacEncoder } from "@mediabunny/aac-encoder";
 import { clamp, type Settings, type Track } from "../library";
-import { compositor, makeCanvas } from "./compositor";
+import { call, mobile, native, to64 } from "../native";
 
 export type Container = "mp4" | "webm";
 export type Plan = {
@@ -30,9 +30,14 @@ export type Plan = {
   to: number;
   tail: number;
   sound: boolean;
+  precise: boolean;
+  mbps: number;
+  compatible: boolean;
 };
-export const videoBitrate = ({ width, height, fps }: Plan) =>
-  Math.round(clamp(width * height * fps * 0.13, 1_500_000, 55_000_000));
+export const videoBitrate = ({ width, height, fps, mbps }: Plan) =>
+  mbps
+    ? mbps * 1e6
+    : Math.round(clamp(width * height * fps * 0.18, 2_500_000, 100_000_000));
 const rate = 48000;
 let softwareAAC = false;
 
@@ -132,150 +137,258 @@ function audioChunk(
   return chunk;
 }
 
+type Report = (percent: number, step: string, sec?: number) => void;
+async function desktopOutput(
+  plan: Plan,
+  pcm: AudioBuffer | undefined,
+  output: string,
+) {
+  const { width, height, fps } = plan;
+  const config = { width, height, frameRate: fps, bitrate: videoBitrate(plan) };
+  const mp4 = plan.format === "mp4";
+  const codec = mp4
+    ? "avc"
+    : (await canEncodeVideo("vp9", config))
+      ? "vp9"
+      : "vp8";
+  if (!window.VideoEncoder || !(await canEncodeVideo(codec, config)))
+    throw Error("当前设备不支持此编码规格，请降低分辨率或改用另一种格式");
+  const hw =
+    !plan.compatible &&
+    (await canEncodeVideo(codec, {
+      ...config,
+      hardwareAcceleration: "prefer-hardware",
+    }));
+  const audioCodec = mp4 ? "aac" : "opus";
+  const bitrate = pcm?.numberOfChannels === 1 ? 96000 : 192000;
+  if (pcm) {
+    const info = {
+      sampleRate: rate,
+      numberOfChannels: pcm.numberOfChannels,
+      bitrate,
+    };
+    if (mp4 && !softwareAAC && !(await canEncodeAudio("aac", info))) {
+      registerAacEncoder();
+      softwareAAC = true;
+    }
+    if (!(await canEncodeAudio(audioCodec, info)))
+      throw Error("音频编码器不可用");
+  }
+  const target = new StreamTarget(
+    new WritableStream({
+      write: async (c) => {
+        await call("append", { output, pos: c.position, data: c.data });
+      },
+    }),
+    { chunked: true, chunkSize: 2 ** 20 },
+  );
+  const out = new Output({
+    format: mp4
+      ? new Mp4OutputFormat({ fastStart: false })
+      : new WebMOutputFormat(),
+    target,
+  });
+  const video = new VideoSampleSource({
+    codec,
+    bitrate: config.bitrate,
+    hardwareAcceleration: hw ? "prefer-hardware" : "no-preference",
+    keyFrameInterval: 2,
+  });
+  out.addVideoTrack(video, { frameRate: fps });
+  const audio = pcm
+    ? new AudioBufferSource({ codec: audioCodec, bitrate })
+    : null;
+  if (audio) out.addAudioTrack(audio);
+  await out.start();
+  return { out, audio, video, hw };
+}
+async function phoneAudio(
+  pcm: AudioBuffer,
+  p: Plan,
+  gain: number,
+  signal: AbortSignal,
+  report: Report,
+) {
+  const total = Math.round((p.to - p.from + p.tail) * rate);
+  for (let pos = 0; pos < total; pos += rate) {
+    signal.throwIfAborted();
+    const part = audioChunk(pcm, pos, Math.min(rate, total - pos), p, gain);
+    const l = part.getChannelData(0),
+      r = part.numberOfChannels === 1 ? l : part.getChannelData(1);
+    const audio = new Int16Array(part.length * 2);
+    for (let j = 0; j < l.length; j++) {
+      audio[2 * j] = Math.round(clamp(l[j], -1, 1) * 32767);
+      audio[2 * j + 1] = Math.round(clamp(r[j], -1, 1) * 32767);
+    }
+    await call("pcm", { bytes: to64(new Uint8Array(audio.buffer)) });
+    report(
+      0,
+      "准备音轨 · " + Math.round(((pos + part.length) * 100) / total) + "%",
+    );
+  }
+}
+
 export async function encode(
-  t: Track,
+  track: Track,
   s: Settings,
   duration: number,
   plan: Plan,
   signal: AbortSignal,
-  report: (percent: number, step: string, frame?: HTMLCanvasElement) => void,
-  file?: FileSystemFileHandle,
+  report: Report,
+  name: string,
+  thumbnail?: (frame: VideoFrame) => void,
 ) {
-  const { width, height, format, fps, from, to, tail, sound } = plan;
-  const mp4 = format === "mp4";
-  const options = {
-    width,
-    height,
-    frameRate: fps,
-    bitrate: videoBitrate(plan),
-  };
-  const codec = mp4
-    ? "avc"
-    : (await canEncodeVideo("vp9", options))
-      ? "vp9"
-      : "vp8";
-  if (!window.VideoEncoder || !(await canEncodeVideo(codec, options))) {
-    throw Error(
-      mp4
-        ? "本机无法编码此规格的 H.264，请改用 WebM 或降低分辨率。"
-        : "本机无法编码此规格的 WebM，请换用新版 Chrome / Edge 或降低分辨率。",
-    );
-  }
-  const audioFile = t.media.audio?.file;
-  if (sound && !audioFile) throw Error("还没有本地音频，可先关闭音轨导出。");
-  signal.throwIfAborted();
-  report(0, sound ? "解码本地音频" : "准备画面");
-  const pcm =
-    sound && audioFile
-      ? await guarded(decode(audioFile), signal, 90000)
-      : undefined;
-  const audioCodec = mp4 ? "aac" : "opus";
-  // Keep single-channel AAC below the software encoder's per-channel limit.
-  const audioBitrate = pcm?.numberOfChannels === 1 ? 96000 : 192000;
-  if (pcm) {
-    const config = {
-      numberOfChannels: pcm.numberOfChannels,
-      sampleRate: rate,
-      bitrate: audioBitrate,
-    };
-    if (mp4 && !softwareAAC && !(await canEncodeAudio("aac", config))) {
-      registerAacEncoder();
-      softwareAAC = true;
-    }
-    if (!(await canEncodeAudio(audioCodec, config)))
-      throw Error("音频编码器不可用，请尝试另一个格式。");
-  }
-  signal.throwIfAborted();
-  const canvas = makeCanvas(width, height);
-  const draw = await compositor(canvas, t, s, duration);
-  const background = await movie(t, s);
+  if (!native) throw Error("请在 Stage Lyrics 客户端使用合成导出");
+  const { width, height, from, to, fps, tail } = plan;
   const length = to - from + tail,
     count = Math.ceil(length * fps - 1e-7);
-  const frames = background?.frames(plan, count);
-  let out: Output | undefined, stream: FileSystemWritableFileStream | undefined;
-  try {
-    signal.throwIfAborted();
-    if (file) stream = await file.createWritable();
-    // The temporary disk write is committed only after a successful mux.
-    const target = stream
-      ? new StreamTarget(
-          new WritableStream({ write: (chunk) => stream!.write(chunk) }),
-          { chunked: true },
-        )
-      : new BufferTarget();
-    out = new Output({
-      format: mp4
-        ? new Mp4OutputFormat({ fastStart: stream ? false : "in-memory" })
-        : new WebMOutputFormat(),
-      target,
-    });
-    const video = new CanvasSource(canvas, {
-      codec,
-      bitrate: options.bitrate,
-      keyFrameInterval: 2,
-    });
-    out.addVideoTrack(video, { frameRate: fps });
-    const audio = pcm
-      ? new AudioBufferSource({ codec: audioCodec, bitrate: audioBitrate })
-      : undefined;
-    if (audio) out.addAudioTrack(audio);
-    await guarded(out.start(), signal);
-    let last = -Infinity,
-      nextSample = 0;
-    for (let i = 0; i < count; i++) {
-      signal.throwIfAborted();
-      const sec = i / fps;
-      const shot = frames
-        ? (await guarded(frames.next(), signal)).value
-        : undefined;
-      if (frames && !shot)
-        throw Error("背景视频缺少画面，请检查文件或改用其他背景。");
-      draw(from + sec, to, shot?.canvas);
-      await guarded(video.add(sec, Math.min(1 / fps, length - sec)), signal);
-      if (
-        pcm &&
-        audio &&
-        (i % Math.max(1, Math.floor(fps / 4)) === 0 || i === count - 1)
-      ) {
-        const until = Math.round(Math.min((i + 1) / fps, length) * rate);
-        if (until > nextSample)
-          await guarded(
-            audio.add(
-              audioChunk(
-                pcm,
-                nextSample,
-                until - nextSample,
-                plan,
-                s.volume / 100,
-              ),
-            ),
-            signal,
-          );
-        nextSample = until;
-      }
-      if (performance.now() - last > 110 || i === count - 1) {
-        last = performance.now();
-        report(Math.min(99, ((i + 1) / count) * 100), "正在合成", canvas);
-        await new Promise((r) => setTimeout(r, 0));
-      }
-    }
-    signal.throwIfAborted();
-    report(99, "封装视频");
-    await guarded(out.finalize(), signal, 90000);
-    signal.throwIfAborted();
-    if (stream) {
-      await stream.close();
-      stream = undefined;
+  signal.throwIfAborted();
+  const key = crypto.randomUUID();
+  const selected = await call("destination", { name, format: plan.format });
+  if (!selected) {
+    throw new DOMException("取消", "AbortError");
+  }
+  const bus = new BroadcastChannel(key);
+  const output = selected.output;
+  let committed = false,
+    started = false;
+  let pipeline: Awaited<ReturnType<typeof desktopOutput>> | undefined;
+  let receive: ((frame: VideoFrame | undefined) => void) | undefined;
+  let fail: ((e: Error) => void) | undefined;
+  const input = (event: MessageEvent) => {
+    const d = event.data;
+    if (event.source !== window || d?.surface !== key) return;
+    if (d.error) {
+      fail?.(Error(d.error));
       return;
     }
-    return new Blob([(target as BufferTarget).buffer!], {
-      type: "video/" + format,
+    if (d.frame instanceof VideoFrame) {
+      if (receive) receive(d.frame);
+      else d.frame.close();
+    }
+  };
+  window.addEventListener("message", input);
+  try {
+    signal.throwIfAborted();
+    report(0, "准备本地素材");
+    const pcm =
+      plan.sound && track.media.audio?.file
+        ? await guarded(decode(track.media.audio.file), signal, 90000)
+        : undefined;
+    if (!mobile) pipeline = await desktopOutput(plan, pcm, output);
+    if (mobile && pcm)
+      await phoneAudio(pcm, plan, s.volume / 100, signal, report);
+    const ready = new Promise<void>((resolve, reject) => {
+      fail = reject;
+      bus.onmessage = ({ data }) => {
+        if (data.boot)
+          bus.postMessage({
+            job: {
+              track: { ...track, media: { ...track.media, audio: undefined } },
+              s,
+              duration,
+              plan,
+            },
+          });
+        if (data.ready) resolve();
+        if (data.error) fail?.(Error(data.error));
+      };
     });
+    started = true;
+    const mode = await guarded(
+      call("openSurface", {
+        key,
+        ...plan,
+        count,
+        output,
+        bitrate: videoBitrate(plan),
+      }),
+      signal,
+      60000,
+    );
+    await guarded(ready, signal);
+    const t0 = performance.now();
+    let next = 0,
+      reported = -Infinity,
+      previewed = -Infinity;
+    const step =
+      mode + (pipeline ? (pipeline.hw ? " · 硬件优先" : " · 兼容编码") : "");
+    for (let i = 0; i < count; i++) {
+      signal.throwIfAborted();
+      const tick = i / fps;
+      const wait = new Promise<VideoFrame | undefined>((resolve, reject) => {
+        fail = reject;
+        receive = resolve;
+        // Register the frame number before letting the dedicated stage change.
+        call("expect", { index: i })
+          .then(() => {
+            if (mobile) resolve(undefined);
+          })
+          .catch(reject);
+        bus.postMessage({ index: i });
+      });
+      const videoFrame = await guarded(wait, signal, i === 0 ? 45000 : 20000);
+      receive = undefined;
+      if (pipeline && videoFrame) {
+        if (performance.now() - previewed > 800 || i === count - 1) {
+          previewed = performance.now();
+          thumbnail?.(videoFrame);
+        }
+        const sample = new VideoSample(videoFrame, {
+          timestamp: tick,
+          duration: Math.min(1 / fps, length - tick),
+        });
+        try {
+          await guarded(pipeline.video.add(sample), signal);
+        } finally {
+          sample.close();
+          videoFrame.close();
+        }
+        if (
+          pcm &&
+          pipeline.audio &&
+          (i % Math.ceil(fps / 4) === 0 || i === count - 1)
+        ) {
+          const until = Math.round(Math.min((i + 1) / fps, length) * rate);
+          if (until > next)
+            await guarded(
+              pipeline.audio.add(
+                audioChunk(pcm, next, until - next, plan, s.volume / 100),
+              ),
+              signal,
+            );
+          next = until;
+        }
+      }
+      const elapsed = (performance.now() - t0) / 1000;
+      if (elapsed - reported > 0.25 || i === count - 1) {
+        const speed = (i + 1) / Math.max(0.01, elapsed);
+        reported = elapsed;
+        report(
+          Math.min(99, ((i + 1) / count) * 100),
+          step +
+            " · " +
+            speed.toFixed(1) +
+            " fps · 剩余约 " +
+            Math.ceil((count - 1 - i) / speed) +
+            " 秒",
+          from + tick,
+        );
+      }
+    }
+    report(99, "封装并保存视频");
+    if (pipeline) await guarded(pipeline.out.finalize(), signal, 120000);
+    signal.throwIfAborted();
+    await call("commit", { output });
+    committed = true;
+    return String(selected.name);
   } finally {
-    if (out?.state === "started") void out.cancel().catch(() => {});
-    if (stream) await stream.abort().catch(() => {});
-    void frames?.return().catch(() => {});
-    background?.dispose();
-    canvas.width = canvas.height = 1;
+    if (pipeline?.out.state === "started")
+      void pipeline.out.cancel().catch(() => {});
+    receive = undefined;
+    window.removeEventListener("message", input);
+    bus.close();
+    if (started) await call("closeSurface").catch(() => {});
+    if (!committed) await call("discard", { output }).catch(() => {});
   }
 }

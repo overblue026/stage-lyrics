@@ -1,3 +1,11 @@
+import { surface } from "./export/surface";
+import {
+  mobile,
+  native,
+  directory as localDirectory,
+  call,
+  exportConfig,
+} from "./native";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import {
@@ -92,7 +100,71 @@ function App() {
       window.removeEventListener("pagehide", parentExit);
     };
   }, [popup]);
+  const [display, mirror] = useState<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (!mobile) return;
+    window.__stageBack = () => {
+      const dlg = document.querySelector("dialog[open]");
+      if (dlg) dlg.dispatchEvent(new Event("cancel", { cancelable: true }));
+      else if (admin) panel(false);
+      else panel(true);
+    };
+  }, [admin]);
+  useEffect(() => {
+    if (!display) return;
+    const disconnect = () => {
+      display.close();
+      mirror(null);
+    };
+    window.addEventListener("stage-disconnected", disconnect);
+    const sync = () =>
+      display.postMessage({
+        sync: {
+          time: deck.now(),
+          phase: deck.phase,
+          black,
+          seekId: deck.seekId,
+        },
+      });
+    const send = () => {
+      display.postMessage({
+        job: {
+          s,
+          track: { ...track, media: { ...track.media, audio: undefined } },
+          duration: deck.duration,
+        },
+      });
+      sync();
+    };
+    display.onmessage = ({ data }) => {
+      if (data.boot) send();
+      if (data.error) notify(data.error);
+    };
+    send();
+    const timer = setInterval(sync, 40);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("stage-disconnected", disconnect);
+    };
+  }, [display, track, black, show]);
   function dual() {
+    if (mobile) {
+      if (display) {
+        display.close();
+        mirror(null);
+        void call("unmirror");
+        return;
+      }
+      const key = crypto.randomUUID(),
+        b = new BroadcastChannel(key);
+      mirror(b);
+      call("mirror", { key }).catch((e) => {
+        notify(e.message);
+        mirror(null);
+        b.close();
+      });
+      return;
+    }
     if (popup) {
       popup.close();
       detach(null);
@@ -211,6 +283,7 @@ function App() {
     notify("已载入 " + next.tracks.length + " 首歌曲");
   }
   function directory() {
+    if (native) return localDirectory();
     if (!window.showDirectoryPicker)
       throw Error("请在桌面版 Chrome 或 Edge 打开，或单独导入素材");
     return window.showDirectoryPicker({
@@ -238,6 +311,10 @@ function App() {
     });
   }
   function exportList() {
+    if (native) {
+      exportConfig(json(show)).catch((e) => notify(e.message));
+      return;
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
       new Blob([json(show)], { type: "application/json" }),
@@ -365,7 +442,7 @@ function App() {
             dual,
             hide,
           }}
-          external={!!popup}
+          external={!!popup || !!display}
         >
           {stage}
         </Studio>
@@ -376,4 +453,7 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const query = new URLSearchParams(location.search);
+const channel = query.get("surface");
+if (channel) surface(channel, query.has("external"));
+else createRoot(document.getElementById("root")!).render(<App />);

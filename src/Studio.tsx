@@ -1,3 +1,4 @@
+import { LayoutButton } from "./Editor";
 import { ExportButton } from "./export/ExportDialog";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
@@ -259,6 +260,13 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
       )}
       {tab === 1 && (
         <>
+          <LayoutButton
+            s={s}
+            track={track}
+            deck={p.deck}
+            tune={tune}
+            aspect={p.aspect}
+          />
           <h3>画面预设</h3>
           <div className="tools presets">
             <button
@@ -370,6 +378,55 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {color("歌词颜色", "color")}
           {slider("非当前行", "dim", 10, 75)}
           <h3>动态效果</h3>
+          <div className="tools presets">
+            <button
+              onClick={() =>
+                tune({
+                  sustain: 1000,
+                  glow: 100,
+                  lift: 100,
+                  enlarge: 100,
+                  contrast: 53,
+                  fade: 50,
+                })
+              }
+            >
+              原版
+            </button>
+            <button
+              onClick={() =>
+                tune({
+                  sustain: 700,
+                  glow: 225,
+                  lift: 145,
+                  enlarge: 185,
+                  contrast: 34,
+                  fade: 50,
+                })
+              }
+            >
+              增强
+            </button>
+            <button
+              onClick={() =>
+                tune({
+                  sustain: 900,
+                  glow: 130,
+                  lift: 78,
+                  enlarge: 92,
+                  contrast: 44,
+                  fade: 85,
+                })
+              }
+            >
+              柔和
+            </button>
+          </div>
+          {slider("延音门槛", "sustain", 450, 1800, 50, " ms")}
+          {slider("延音辉光", "glow", 0, 350, 5)}
+          {slider("延音放大", "enlarge", 0, 300, 5)}
+          {slider("逐字上浮", "lift", 0, 250, 5)}
+          {slider("待唱字亮度", "contrast", 10, 80)}
           {toggle("远行模糊", "blur")}
           {toggle("当前行放大", "scale")}
           {toggle("弹性滚动", "spring")}

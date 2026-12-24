@@ -1,0 +1,258 @@
+.editCanvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  color: #d5c2ff;
+  border-radius: 10px;
+  background: #bbaaff1b;
+}
+.canvasEdit {
+  width: min(1440px, 97vw);
+  height: 94dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #ffffff1f;
+  background: #18171f;
+  color: #f9f6ff;
+  border-radius: 18px;
+  overflow: hidden;
+  font-size: 14px;
+}
+.canvasEdit[open] {
+  display: grid;
+  grid-template: 58px 1fr / minmax(0, 1fr) 295px;
+}
+.canvasEdit::backdrop {
+  background: #05040aec;
+}
+.canvasEdit header,
+.canvasEdit strong,
+.canvasEdit label,
+.canvasEdit button,
+.switches,
+.modes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.canvasEdit header {
+  grid-column: 1/-1;
+  padding: 8px 16px;
+  border-bottom: 1px solid #ffffff12;
+  overflow: auto;
+}
+.canvasEdit strong {
+  font-size: 16px;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.canvasEdit header svg {
+  width: 18px;
+  height: 18px;
+}
+.canvasEdit button,
+.canvasEdit select,
+.canvasEdit input[type="number"] {
+  background: #ffffff0c;
+  white-space: nowrap;
+  min-height: 33px;
+  border-radius: 7px;
+  padding: 7px 11px;
+  justify-content: center;
+  border: none;
+}
+.canvasEdit input[type="number"] {
+  width: 66px;
+}
+.canvasEdit option {
+  background: #24232d;
+}
+.canvasEdit button:disabled {
+  opacity: 0.3;
+}
+.canvasEdit button:hover {
+  background: #ffffff18;
+}
+.canvasEdit .apply,
+.canvasEdit button[aria-pressed="true"] {
+  background: #c3afff;
+  color: #151220;
+  font-weight: 650;
+}
+.canvasEdit .board {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  background-color: #0d0c12;
+  background-image: radial-gradient(#ffffff17 0.76px, transparent 0.76px);
+  background-size: 14px 14px;
+}
+.model {
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+}
+.model .stage {
+  pointer-events: none;
+}
+.safeBox,
+.zones {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+.safeBox {
+  outline: 1px dashed #ffffff89;
+  box-shadow: 0 0 0 100vw #08061068;
+}
+.zones {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.zones polygon {
+  pointer-events: all;
+  cursor: grab;
+  fill: transparent;
+  stroke: #fff7;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.zones .on {
+  stroke-width: 1.6;
+  stroke: #d2baff;
+  fill: #997dff0b;
+}
+.zones line {
+  stroke: #77eced;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.canvasEdit .pin {
+  border: 2px solid #ede2ff;
+  min-height: 0;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #9872fa;
+  z-index: 3;
+  cursor: move;
+  box-shadow: 0 1px 8px #0005;
+}
+.canvasEdit .pin:after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
+.canvasEdit aside {
+  overflow: auto;
+  min-height: 0;
+  padding: 20px;
+  border-left: 1px solid #ffffff14;
+}
+.canvasEdit aside p {
+  font-size: 12px;
+  color: #aaa6b7;
+  line-height: 1.7;
+}
+.canvasEdit h4 {
+  border-top: 1px solid #ffffff18;
+  padding-top: 15px;
+  margin: 16px 0 10px;
+}
+.canvasEdit label {
+  min-height: 34px;
+  color: #d0cedd;
+  font-size: 13px;
+}
+.canvasEdit input {
+  accent-color: #c4aeff;
+}
+.canvasEdit output {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.canvasEdit input[type="range"] {
+  flex: 1;
+  min-width: 20px;
+}
+.switches button,
+.modes button {
+  flex: 1;
+  font-size: 13px;
+}
+.modes {
+  flex-wrap: wrap;
+}
+.canvasEdit .reset {
+  width: 100%;
+  margin-top: 14px;
+}
+@media (max-width: 800px) and (orientation: portrait) {
+  .canvasEdit[open] {
+    grid-template: 48px 44% 1fr / 100%;
+  }
+  .canvasEdit header {
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .canvasEdit strong {
+    display: none;
+  }
+  .canvasEdit header button,
+  .canvasEdit select {
+    padding: 6px;
+  }
+  .canvasEdit aside {
+    padding: 14px 19px;
+  }
+  .canvasEdit .pin {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .canvasEdit[open] {
+    grid-template: 44px 1fr / minmax(0, 1fr) 238px;
+  }
+  .canvasEdit aside {
+    padding: 10px;
+  }
+}
+.canvasEdit input[type="color"] {
+  width: 54px;
+  padding: 0;
+  border: 0;
+  background: none;
+  margin-left: auto;
+}
+.canvasEdit aside .switches {
+  margin-bottom: 8px;
+}
+@media (pointer: coarse) {
+  .canvasEdit label {
+    min-height: 40px;
+    gap: 6px;
+  }
+  .canvasEdit .pin:after {
+    inset: -13px;
+  }
+  .canvasEdit aside {
+    padding-bottom: max(26px, env(safe-area-inset-bottom));
+  }
+  .canvasEdit .switches:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #18171f;
+    padding: 6px 0;
+  }
+}
