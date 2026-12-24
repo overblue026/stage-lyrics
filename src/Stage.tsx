@@ -109,7 +109,9 @@ function Lyrics({
     let last = controlled() ? 0 : performance.now(),
       tick = 0,
       seek = -1,
-      playing = true,
+      // A freshly mounted AMLL player is paused, even when the transport
+      // already runs (export, live layout edit or a newly attached display).
+      playing: boolean | undefined,
       lastTime = -1,
       prevOffset = 0;
     const frame = (now: number) => {

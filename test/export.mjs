@@ -155,7 +155,53 @@ async function run() {
     const length = Number(process.env.STAGE_LENGTH || 1.5);
     await label("终点（秒）").fill(String(79 + length));
     const file = saveDir + "/stage.mp4";
+    // A moving background alone can make every frame unique. Verify the lyric
+    // engine is playing and its word masks actually advance in the export window.
+    const animated = app
+      .waitForEvent("window")
+      .then(async (stage) => {
+        await stage.waitForFunction(() => window.__frameMs >= 650, undefined, {
+          polling: 12,
+          timeout: 45000,
+        });
+        const maskState = () => {
+          const dom = document.querySelector(".lyrics .dom");
+          const active = dom?.querySelector(
+            '[class*="_gradientMask"] [class*="_lyricMainLineBright"]',
+          );
+          const masks =
+            active
+              ?.getAnimations({ subtree: true })
+              .filter((a) => a.id.startsWith("fade-word-")) || [];
+          return {
+            playing: dom?.className.includes("_playing"),
+            alpha: active
+              ? getComputedStyle(active).getPropertyValue("--dark-mask-alpha")
+              : "",
+            time: window.__frameMs,
+            mask: masks.map((a) => a.currentTime),
+          };
+        };
+        const first = await stage.evaluate(maskState);
+        await stage.waitForFunction((t) => window.__frameMs > t, first.time, {
+          polling: 5,
+        });
+        return [first, await stage.evaluate(maskState)];
+      })
+      .catch((error) => {
+        console.error(error.message.slice(0, 200));
+        return [];
+      });
     const movie = await go(file);
+    const [first, later] = await animated;
+    assert(
+      first?.playing && Number(first.alpha) < 1 && first.alpha,
+      "AMLL must not be paused at export startup",
+    );
+    assert(
+      first.mask.length > 1 && later.mask.some((v, i) => v > first.mask[i]),
+      "Karaoke masks did not advance",
+    );
     assert.equal(Number(movie.streams[0].nb_frames), Math.ceil(length * 60));
     const frames = ff(
       "-i",
