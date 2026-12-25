@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { clock, clamp, type Track, type Settings } from "../library";
 import type { Transport } from "../transport";
-import { call, mobile } from "../native";
+import { call, mobile, ios } from "../native";
 import { Preview } from "./Preview";
 import { encode, videoBitrate, type Container, type Plan } from "./encode";
 import "./export.css";
@@ -365,7 +365,7 @@ function ExportDialog({
                 {status}
               </span>
             ) : running ? (
-              "请保持窗口打开。合成使用独立时间轴，不录制屏幕。"
+              "请保持应用在前台。合成使用独立时间轴，不录制屏幕。"
             ) : canSound ? (
               "按当前舞台布局和歌词偏移合成，不包含起播等待。"
             ) : (
@@ -469,7 +469,7 @@ function ExportDialog({
                 onChange={(e) => container(e.target.value as Container)}
               >
                 <option value="mp4">MP4 · H.264</option>
-                <option value="webm">WebM</option>
+                {!ios && <option value="webm">WebM</option>}
               </select>
             </label>
             <label>

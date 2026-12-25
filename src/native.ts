@@ -2,6 +2,10 @@ type Reply = (value: unknown) => void;
 declare global {
   interface Window {
     stageHost?: { invoke: (name: string, data: any) => Promise<any> };
+    __stageIOS?: {
+      route: string;
+      invoke: (name: string, data: any) => Promise<any>;
+    };
     StageAndroid?: {
       request: (id: number, name: string, json: string) => void;
     };
@@ -10,7 +14,10 @@ declare global {
   }
 }
 let id = 0;
-export const mobile = !!window.StageAndroid;
+export const ios = !!window.__stageIOS;
+export const mobile = !!window.StageAndroid || ios;
+if (ios && !window.__stageIOS?.route)
+  document.documentElement.classList.add("ios");
 export const native = !!window.stageHost || mobile;
 const callbacks = new Map<number, { resolve: Reply; reject: Reply }>();
 window.__stageReply = (id, ok, data) => {
@@ -20,8 +27,9 @@ window.__stageReply = (id, ok, data) => {
   else done?.resolve(data);
 };
 export async function call<T = any>(name: string, data: any = {}): Promise<T> {
+  if (window.__stageIOS) return window.__stageIOS.invoke(name, data);
   if (window.stageHost) return window.stageHost.invoke(name, data);
-  if (!window.StageAndroid) throw Error("请使用桌面客户端或安卓客户端");
+  if (!window.StageAndroid) throw Error("请使用 Stage Lyrics 客户端");
   return new Promise<T>((resolve, reject) => {
     const next = ++id;
     callbacks.set(next, { resolve: resolve as Reply, reject });

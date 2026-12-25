@@ -10,7 +10,9 @@
     "test": "node test/stage.mjs && node test/phone.mjs && node test/export.mjs",
     "test:export": "node test/export.mjs",
     "windows": "node scripts/windows.mjs",
-    "android": "bash android/build.sh"
+    "android": "bash android/build.sh",
+    "ios": "npm run build && bash ios/build.sh",
+    "test:ios": "node test/ios.mjs"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "0.7.2",
@@ -33,7 +35,7 @@
     "vite": "^7.3.8",
     "vite-plugin-singlefile": "^2.3.4"
   },
-  "description": "Offline Windows and Android stage lyrics player, TTML karaoke video export, dual-screen projection and two-block perspective editor.",
+  "description": "Offline Windows, Android and iOS stage lyrics player, TTML karaoke video export, dual-screen projection and two-block perspective editor.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/overblue026/stage-lyrics.git"
@@ -53,6 +55,7 @@
     "live-performance",
     "dual-screen",
     "android",
+    "ios",
     "windows",
     "lyric-video",
     "mediacodec",

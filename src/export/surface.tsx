@@ -1,3 +1,5 @@
+import { channel } from "../channel";
+import { call, ios } from "../native";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Stage } from "../Stage";
@@ -10,7 +12,7 @@ export type Job = { track: Track; s: Settings; duration: number; plan: Plan };
 const quiet = () => {};
 const frame = () => new Promise(requestAnimationFrame);
 export function surface(channelName: string, external = false) {
-  const bus = new BroadcastChannel(channelName);
+  const bus = channel(channelName);
   const node = document.getElementById("root")!;
   const root = createRoot(node);
   const deck = new Transport();
@@ -150,6 +152,10 @@ export function surface(channelName: string, external = false) {
             .map((x) => x * 16 + 7)
             .join(",") +
           ")";
+        if (ios) {
+          await frame();
+          await call("paint", { index: i });
+        }
       }
     } catch (e) {
       error(e);

@@ -1,6 +1,6 @@
 # 构建与验证
 
-Windows 与 Android 共用舞台布局、AMLL 动画和离线资源。内部的 `dist/index.html` 是应用资源，文件夹桥接、合成和文件写入由客户端提供。无需网站或服务器。
+Windows、Android 与 iOS 共用舞台布局、AMLL 动画和离线资源。内部的 `dist/index.html` 是应用资源，文件夹桥接、合成和文件写入由客户端提供。无需网站或服务器。
 
 建议用 Node.js 22.12+ 或 24、npm 和 Git。先运行以下命令。
 
@@ -27,6 +27,10 @@ npm run android
 
 `android/build.sh` 用 aapt2 编译资源，用 Kotlin 和 D8 编译字节码，最后执行 zipalign、apksigner 签名和验签。结果在 `release/Stage-Lyrics-Android.apk`。旧版 D8 可能提示 Kotlin 元数据版本较新，应用不依赖 Kotlin 反射。首次打包在 `~/.stage-lyrics` 生成本地签名密钥与口令。可设置 `STAGE_KEY_DIR`，请单独备份并保护该目录。升级已安装应用需要沿用签名。请勿把密钥提交到 Git。
 
+## iOS 和 iPadOS
+
+用 [GitHub Actions 构建未签名 IPA](IOS.md)，或在装有 Xcode 的 Mac 上运行 `npm run ios`。生成的 `release/Stage-Lyrics-iOS-Unsigned.ipa` 面向 ARM64 真机，最低系统版本为 16.5。安装前请自行签名。
+
 ## 自动测试
 
 安装 FFmpeg、ffprobe 和匹配的 Electron 可执行文件，Linux 需可用的显示环境。将 `STAGE_ELECTRON` 指向可执行文件。安装了本地 electron npm 包时可省略此变量。
@@ -52,4 +56,4 @@ STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
 
 ## 产物检查
 
-同时构建两个客户端后，运行 `python3 scripts/verify.py`（Python 3.11+）检查归档完整性、Windows x64 可执行文件头、APK 内的类、两个客户端所含的舞台资源与许可是否匹配。输出是两个发行包的 SHA-256 值。手机界面测试使用 Chromium 竖屏视口和模拟的编码能力响应，设备验证仍需以上真机步骤。
+同时构建 Windows 和 Android 客户端后，运行 `python3 scripts/verify.py`（Python 3.11+）检查归档完整性、Windows x64 可执行文件头、APK 内的类、两个客户端所含的舞台资源与许可是否匹配。输出是两个发行包的 SHA-256 值。手机界面测试使用 Chromium 竖屏视口和模拟的编码能力响应，设备验证仍需以上真机步骤。

@@ -1,3 +1,4 @@
+import { channel as stageChannel, type StageChannel } from "./channel";
 import { surface } from "./export/surface";
 import {
   mobile,
@@ -100,7 +101,7 @@ function App() {
       window.removeEventListener("pagehide", parentExit);
     };
   }, [popup]);
-  const [display, mirror] = useState<BroadcastChannel | null>(null);
+  const [display, mirror] = useState<StageChannel | null>(null);
   useEffect(() => {
     if (!mobile) return;
     window.__stageBack = () => {
@@ -156,7 +157,7 @@ function App() {
         return;
       }
       const key = crypto.randomUUID(),
-        b = new BroadcastChannel(key);
+        b = stageChannel(key);
       mirror(b);
       call("mirror", { key }).catch((e) => {
         notify(e.message);
@@ -453,7 +454,7 @@ function App() {
     </>
   );
 }
-const query = new URLSearchParams(location.search);
+const query = new URLSearchParams(window.__stageIOS?.route || location.search);
 const channel = query.get("surface");
 if (channel) surface(channel, query.has("external"));
 else createRoot(document.getElementById("root")!).render(<App />);

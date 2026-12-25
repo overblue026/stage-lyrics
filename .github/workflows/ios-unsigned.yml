@@ -1,0 +1,64 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["ios-v*"]
+    paths:
+      - "ios/**"
+      - "src/**"
+      - "test/ios.mjs"
+      - "scripts/notices.mjs"
+      - "docs/APACHE-2.0.txt"
+      - "index.html"
+      - "package*.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/ios-unsigned.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device:
+    name: iPhone and iPad · unsigned ARM64
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check the Apple toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - run: npm ci --no-audit --no-fund
+      - name: Build the offline stage and unsigned device binary
+        run: npm run ios
+      - name: Test the stage and native bridge contract in WebKit
+        run: |
+          npx playwright install webkit
+          npm run test:ios
+      - name: Verify the packaged app
+        run: |
+          python3 ios/verify.py release/Stage-Lyrics-iOS-Unsigned.ipa
+          cd release
+          shasum -a 256 --check Stage-Lyrics-iOS-Unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stage-Lyrics-iOS-Unsigned
+          path: |
+            release/Stage-Lyrics-iOS-Unsigned.ipa
+            release/Stage-Lyrics-iOS-Unsigned.ipa.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

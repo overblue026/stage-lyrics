@@ -1,3 +1,5 @@
+import { iosMovie } from "./iosMovie";
+import { channel } from "../channel";
 import {
   AudioBufferSource,
   BlobSource,
@@ -18,7 +20,7 @@ import {
 } from "mediabunny";
 import { registerAacEncoder } from "@mediabunny/aac-encoder";
 import { clamp, type Settings, type Track } from "../library";
-import { call, mobile, native, to64 } from "../native";
+import { call, mobile, native, to64, ios } from "../native";
 
 export type Container = "mp4" | "webm";
 export type Plan = {
@@ -46,8 +48,7 @@ function guarded<T>(job: Promise<T>, signal: AbortSignal, ms = 30000) {
   return new Promise<T>((resolve, reject) => {
     const abort = () => finish(() => reject(signal.reason));
     const timer = setTimeout(
-      () =>
-        finish(() => reject(Error("编码超时，请尝试 WebM 格式或降低分辨率。"))),
+      () => finish(() => reject(Error("编码超时，请尝试降低分辨率或帧率。"))),
       ms,
     );
     function finish(done: () => void) {
@@ -67,6 +68,7 @@ function guarded<T>(job: Promise<T>, signal: AbortSignal, ms = 30000) {
 export async function movie(t: Track, s: Settings) {
   const file = t.media.video?.file;
   if (s.backdrop !== "video" || !file) return;
+  if (ios) return iosMovie(file);
   const input = new Input({
     source: new BlobSource(file),
     formats: [MP4, QTFF, WEBM, MATROSKA],
@@ -248,7 +250,7 @@ export async function encode(
   if (!selected) {
     throw new DOMException("取消", "AbortError");
   }
-  const bus = new BroadcastChannel(key);
+  const bus = channel(key);
   const output = selected.output;
   let committed = false,
     started = false;
@@ -262,7 +264,7 @@ export async function encode(
       fail?.(Error(d.error));
       return;
     }
-    if (d.frame instanceof VideoFrame) {
+    if (typeof VideoFrame !== "undefined" && d.frame instanceof VideoFrame) {
       if (receive) receive(d.frame);
       else d.frame.close();
     }
@@ -306,7 +308,7 @@ export async function encode(
       signal,
       60000,
     );
-    await guarded(ready, signal);
+    await guarded(ready, signal, ios ? 180000 : 30000);
     const t0 = performance.now();
     let next = 0,
       reported = -Infinity,
@@ -325,7 +327,7 @@ export async function encode(
             if (mobile) resolve(undefined);
           })
           .catch(reject);
-        bus.postMessage({ index: i });
+        if (!ios) bus.postMessage({ index: i });
       });
       const videoFrame = await guarded(wait, signal, i === 0 ? 45000 : 20000);
       receive = undefined;

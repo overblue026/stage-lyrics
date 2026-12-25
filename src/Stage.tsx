@@ -354,29 +354,21 @@ export function Stage({
   );
   const albumLook = appearance(scene, "album");
   const albumTransform = scene
-    ? {
-        top: 0,
-        left: 0,
-        transformOrigin: "0 0",
-        transform: warp(
-          fit(scene.album, scene.safe),
-          w,
-          h,
-          size,
-          size * albumAspect(portrait, s),
-        ),
-      }
+    ? warp(
+        fit(scene.album, scene.safe),
+        w,
+        h,
+        size,
+        size * albumAspect(portrait, s),
+      )
     : {};
   const groupH = bar ? h - verseTop - area * 0.035 : lh;
   const group: CSSProperties = scene
     ? {
         position: "absolute",
-        top: 0,
-        left: 0,
         width: lyricW,
         height: groupH,
-        transformOrigin: "0 0",
-        transform: warp(fit(scene.verse, scene.safe), w, h, lyricW, groupH),
+        ...warp(fit(scene.verse, scene.safe), w, h, lyricW, groupH),
         pointerEvents: "none",
         ...appearance(scene, "verse"),
       }

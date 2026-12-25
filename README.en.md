@@ -1,18 +1,18 @@
 # Stage Lyrics · Offline lyric video maker and stage player
 
-[中文说明](README.md) · [Windows x64 portable ZIP](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Windows-x64.zip) · [Android APK](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Android.apk)
+[中文说明](README.md) · [Windows x64 portable ZIP](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Windows-x64.zip) · [Android APK](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Android.apk) · [iOS unsigned IPA guide (中文)](docs/IOS.md)
 
-Stage Lyrics plays local backing tracks and projects Apple Music-style synchronized lyrics for live shows, karaoke, rehearsals and LED walls. It can also render MP4 or WebM lyric videos on the device. The interface is in Chinese. No subscription, server, network connection or external encoding program is needed to run it.
+Stage Lyrics for Windows, Android, iPhone and iPad plays local backing tracks and projects Apple Music-style synchronized lyrics for live shows, karaoke, rehearsals and LED walls. It can also render MP4 or WebM lyric videos on the device. The interface is in Chinese. No subscription, server, network connection or external encoding program is needed to run it.
 
 ![Stage Lyrics with word-level highlighting and synchronized vocals](docs/images/preview.webp)
 
 ## First show
 
-1. On Windows 10 or 11 x64, extract the entire archive and launch `Stage Lyrics.exe`. Press **S** or right-click to open the console. On Android 10 or later, install the APK and long-press an empty area of the stage. A current Android System WebView is recommended.
+1. On Windows 10 or 11 x64, extract the entire archive and launch `Stage Lyrics.exe`. Press **S** or right-click to open the console. On Android 10 or later, install the APK and long-press an empty area of the stage. A current Android System WebView is recommended. On iOS or iPadOS 16.5+, sign the device IPA with your own development identity and provisioning profile before installation. Long-press the stage to open the console.
 2. Choose 曲目 to import an audio track, cover and timed lyrics. The included examples are silent. Use recordings you have permission to play. Plain LRC provides line timing. Enhanced LRC, YRC and word-timed TTML support word highlighting. For alternating duet lines and smaller background vocals, use TTML with singer and harmony tags.
 3. Select 保存 and choose a new show folder. Copy the entire folder to move a show. Use 打开文件夹 to reopen it. Existing version 1 playlists and folders with one song per subdirectory are supported.
 4. Click the cover or press Space. The first start and replay wait ten seconds by default. A second click cancels the countdown. Pause and resume are immediate. Change the delay in 其他.
-5. On Windows use Extend mode, choose 独立舞台, move the output window onto the projector and press **F**. The console controls audio. On Android the connected display must be available as a separate presentation display.
+5. On Windows use Extend mode, choose 独立舞台, move the output window onto the projector and press **F**. The console controls audio. On Android and iOS the connected display must be available as a separate presentation display.
 
 | Keyboard | Action |
 | --- | --- |
@@ -37,9 +37,14 @@ Open 导出视频. Select 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 or a custom even size.
 - 快速合成 targets playback speed. 精确逐帧 advances the spring and word animations on a stepped timeline, with extra simulation steps at lower output rates. Both run the same AMLL stage as playback. The renderer waits for each requested frame, so slower devices may take longer than playback.
 - Windows uses Electron offscreen rendering, WebCodecs and Mediabunny. Compatible drivers can share GPU textures. Use 兼容模式 if texture sharing causes problems. Choose where to save the result.
 - Android uses an app-owned virtual display, OpenGL ES, MediaCodec and MediaMuxer. The app does not record your screen. Stay in the foreground and leave space for temporary files. Look in Movies/Stage Lyrics for the result.
-- H.264/AAC MP4 and VP8 or VP9/Opus WebM availability depends on your device. 4K and 60 fps are device-dependent. The Linux Electron software path has been tested with real outputs including a short 4K sample. The APK passes signature verification. Windows GPU sharing and Android device playback and encoding still require hardware testing.
+- iOS uses WebKit and AVFoundation for H.264 MP4 export with optional AAC audio. Find the result in Files → On My iPhone or On My iPad → Stage Lyrics. Keep the app in the foreground.
+- H.264/AAC MP4 and VP8 or VP9/Opus WebM availability depends on your device. 4K and 60 fps are device-dependent. The Linux Electron software path has been tested with real outputs including a short 4K sample. The APK passes signature verification. Windows GPU sharing, Android and iOS device playback and encoding still require hardware testing.
 
 ![Offline export settings with live stage preview](docs/images/export.jpg)
+
+## Build an unsigned iOS IPA
+
+Push the source with `.github/workflows/ios-unsigned.yml` to the main branch or run **Actions → Build unsigned iOS IPA → Run workflow**. Download the **Stage-Lyrics-iOS-Unsigned** artifact and extract the IPA and its SHA-256 checksum. No Apple credentials are needed for this build. You must sign the IPA before installing it. On a Mac with Xcode and Node.js 24, use `npm ci` and `npm run ios` to build locally.
 
 ## Build and license
 

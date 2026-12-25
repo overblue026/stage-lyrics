@@ -21,3 +21,8 @@ test/run-*/
 *.aab
 native-out/
 private-dist/
+
+*.ipa
+*.mobileprovision
+*.p12
+private-ios/

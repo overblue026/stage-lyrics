@@ -72,7 +72,9 @@ export default defineConfig({
             .replace(
               /"\.\/assets\/(afterglow|midnight)([^"]*)"/g,
               (_, name, ext) =>
-                path("assets/" + presets[name === "afterglow" ? 0 : 1].id + ext),
+                path(
+                  "assets/" + presets[name === "afterglow" ? 0 : 1].id + ext,
+                ),
             );
         }
         if (personal && id.endsWith("/src/flow.ts"))
@@ -83,8 +85,8 @@ export default defineConfig({
   ],
   esbuild: { jsx: "automatic" },
   build: {
-    target: "chrome115",
-    cssTarget: "chrome115",
+    target: ["chrome115", "safari16.5"],
+    cssTarget: ["chrome115", "safari16.5"],
     modulePreload: false,
     rollupOptions: { output: { format: "iife" } },
   },

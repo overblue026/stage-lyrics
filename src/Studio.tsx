@@ -1,3 +1,4 @@
+import { ios } from "./native";
 import { LayoutButton } from "./Editor";
 import { ExportButton } from "./export/ExportDialog";
 import { useState, useEffect, useRef, type ReactNode } from "react";
@@ -107,7 +108,7 @@ function SelectFile({
       {children}
       <input
         type="file"
-        accept={accept}
+        accept={ios ? undefined : accept}
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) take(f);

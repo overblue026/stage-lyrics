@@ -1,10 +1,10 @@
 # Stage Lyrics 2.0 · 离线舞台歌词播放器和歌词视频制作工具
 
-在 **Windows 和 Android** 上播放伴奏，把 **Apple Music 风格逐字歌词** 投到舞台 LED 大屏，或在本机导出 MP4 和 WebM 歌词视频。适合校园晚会、音乐节、演唱会、婚礼、排练提词、双人对唱和卡拉 OK。支持 TTML、LRC、YRC、背景和声、延音辉光、双屏控制和自定义透视排版。
+在 **Windows、Android、iPhone 和 iPad** 上播放伴奏，把 **Apple Music 风格逐字歌词** 投到舞台 LED 大屏，或在本机导出 MP4 和 WebM 歌词视频。适合校园晚会、音乐节、演唱会、婚礼、排练提词、双人对唱和卡拉 OK。支持 TTML、LRC、YRC、背景和声、延音辉光、双屏控制和自定义透视排版。
 
-**Stage Lyrics is an offline karaoke player and lyric video maker for Windows and Android.** Project word-synced lyrics onto a second display, edit perspective and lighting, or render MP4 and WebM videos locally. [English guide](README.en.md)
+**Stage Lyrics is an offline karaoke player and lyric video maker for Windows, Android, iPhone and iPad.** Project word-synced lyrics onto a second display, edit perspective and lighting, or render MP4 and WebM videos locally. [English guide](README.en.md)
 
-[Windows x64 便携版](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Windows-x64.zip) · [Android APK](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Android.apk) · [发行说明](docs/RELEASE.md) · [源码构建](docs/BUILD.md)
+[Windows x64 便携版](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Windows-x64.zip) · [Android APK](https://github.com/overblue026/stage-lyrics/releases/latest/download/Stage-Lyrics-Android.apk) · [iOS 未签名 IPA 构建和安装](docs/IOS.md) · [发行说明](docs/RELEASE.md) · [源码构建](docs/BUILD.md)
 
 ![舞台逐字歌词与专辑封面，歌词随时间点亮、弹性滚动，进度条与封面同宽](docs/images/preview.webp)
 
@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | Windows 10 / 11 x64 | 完整解压 ZIP，运行 `Stage Lyrics.exe` | 按 S 或在舞台上右击 |
 | Android 10 及以上 | 安装 APK，使用较新的 Android System WebView | 长按舞台空白处约一秒，或使用系统返回键 |
+| iOS / iPadOS 16.5 及以上 | 用 [GitHub Actions 构建未签名 IPA](docs/IOS.md)，自行签名安装 | 长按舞台空白处约一秒 |
 
 应用可离线使用，无需账号、订阅或本地服务器。随附两组无声演示。正式演出请准备自己有权使用的音频及同步歌词。
 
@@ -66,7 +67,7 @@
 
 ![控制台的演出曲单、舞台预览、当前与下一句、倒计时和样式调节](docs/images/console.jpg)
 
-Windows 将系统显示方式设为 **扩展**，点「独立舞台」，把新窗口拖到大屏并按 **F**。安卓需连接系统识别为独立显示器的外屏，再点「独立舞台」。镜像投屏只会复制手机画面。现场可点「锁定」防止误切歌和拖动进度。音频由主控设备播放。
+Windows 将系统显示方式设为 **扩展**，点「独立舞台」，把新窗口拖到大屏并按 **F**。安卓和 iOS 需连接系统识别为独立显示器的外屏，再点「独立舞台」。镜像投屏只会复制手机画面。现场可点「锁定」防止误切歌和拖动进度。音频由主控设备播放。
 
 | 快捷键 | 现场操作 |
 | --- | --- |
@@ -96,8 +97,9 @@ Windows 将系统显示方式设为 **扩展**，点「独立舞台」，把新�
 
 - Windows 优先尝试 GPU 共享纹理与硬件编码。若驱动不兼容，可勾选「兼容模式」再试。成片写入自己选择的位置。
 - Android 使用本机虚拟显示、OpenGL ES 和 MediaCodec，保存至「影片 / Stage Lyrics」。请保持应用在前台并预留临时存储空间。视频来自应用内部独立舞台，无需录屏权限。
-- MP4 使用 H.264 和可选 AAC，WebM 使用 VP9 或 VP8 和可选 Opus。建议先试导 5 秒。4K 和 60 fps 取决于设备，编码器报告支持也不能保证实时速度。若设备发热或出错，可试 1080p30。
-- 当前为首个双端版本。Linux 上已验证 Electron 软件合成、裁剪、循环视频、片尾和音轨同步，APK 已通过编译及签名校验。Windows 显卡共享纹理与 Android 真机导出仍待实测。
+- iPhone 和 iPad 使用 WebKit 和 AVFoundation，支持导出 H.264 MP4 和可选 AAC 音轨。成片在「文件 → 我的 iPhone 或我的 iPad → Stage Lyrics」。请保持应用在前台。
+- MP4 使用 H.264 和可选 AAC，Windows 和 Android 的 WebM 使用 VP9 或 VP8 和可选 Opus。建议先试导 5 秒。4K 和 60 fps 取决于设备，编码器报告支持也不能保证实时速度。若设备发热或出错，可试 1080p30。
+- Linux 上已验证 Electron 软件合成、裁剪、循环视频、片尾和音轨同步，APK 已通过编译及签名校验。iOS 已进行 WebKit 模拟桥接与 IPA 结构检查。Windows 显卡共享纹理、Android 和 iOS 真机导出仍待实测。
 
 ## 歌词和媒体格式
 
@@ -133,6 +135,6 @@ Windows 将系统显示方式设为 **扩展**，点「独立舞台」，把新�
 
 ## 开发与许可
 
-[构建说明与验证流程](docs/BUILD.md) 包含 Windows 便携包、Android APK、签名和自动化测试。代码与原创演示采用 [AGPL-3.0-only](LICENSE)，第三方组件遵循各自许可。发行包内的 `NOTICE.txt` 包含依赖许可和 AAC 编码组件的 FFmpeg 源码说明。
+[构建说明与验证流程](docs/BUILD.md) 包含 Windows 便携包、Android APK、[iOS 未签名 IPA](docs/IOS.md) 和自动化测试。代码与原创演示采用 [AGPL-3.0-only](LICENSE)，第三方组件遵循各自许可。发行包内的 `NOTICE.txt` 包含依赖许可和 AAC 编码组件的 FFmpeg 源码说明。
 
-歌词渲染基于 [Apple Music-like Lyrics（AMLL）](https://github.com/amll-dev/applemusic-like-lyrics)。界面使用 React、TypeScript、Vite 和 Lucide，桌面端使用 Electron，视频处理使用 [Mediabunny](https://github.com/Vanilagy/mediabunny)。Android 使用 Kotlin 和系统多媒体 API。Stage Lyrics 是独立项目，与 Apple Inc. 无隶属关系。
+歌词渲染基于 [Apple Music-like Lyrics（AMLL）](https://github.com/amll-dev/applemusic-like-lyrics)。界面使用 React、TypeScript、Vite 和 Lucide，桌面端使用 Electron，视频处理使用 [Mediabunny](https://github.com/Vanilagy/mediabunny)。Android 使用 Kotlin 和系统多媒体 API。iOS 使用 Objective-C、UIKit、WebKit 和 AVFoundation。Stage Lyrics 是独立项目，与 Apple Inc. 无隶属关系。

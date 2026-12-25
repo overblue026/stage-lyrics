@@ -120,31 +120,41 @@ export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
     e = y3 - y2,
     f = y0 - y1 + y2 - y3;
   const det = a * e - b * d;
-  if (Math.abs(det) < 1e-7 || !sw || !sh) return "none";
+  if (Math.abs(det) < 1e-7 || !sw || !sh) return {};
   const u = (c * e - b * f) / det,
     v = (a * f - c * d) / det;
-  return (
-    "matrix3d(" +
-    [
-      (x1 - x0 + u * x1) / sw,
-      (y1 - y0 + u * y1) / sw,
-      0,
-      u / sw,
-      (x3 - x0 + v * x3) / sh,
-      (y3 - y0 + v * y3) / sh,
-      0,
-      v / sh,
-      0,
-      0,
-      1,
-      0,
-      x0,
-      y0,
-      0,
-      1,
-    ].join(",") +
-    ")"
-  );
+  // Express the same homography at its projected center. WebKit software
+  // snapshots can drop the perspective row. Keeping the stage translation
+  // outside the matrix prevents the blocks from stretching across each other.
+  const k = 1 + (u + v) / 2;
+  const cx = (x1 * (1 + u) + x3 * (1 + v)) / (2 * k);
+  const cy = (y1 * (1 + u) + y3 * (1 + v)) / (2 * k);
+  return {
+    left: cx - sw / 2,
+    top: cy - sh / 2,
+    transformOrigin: sw / 2 + "px " + sh / 2 + "px",
+    transform:
+      "matrix3d(" +
+      [
+        (x1 - x0 + u * (x1 - cx)) / (sw * k),
+        (y1 - y0 + u * (y1 - cy)) / (sw * k),
+        0,
+        u / (sw * k),
+        (x3 - x0 + v * (x3 - cx)) / (sh * k),
+        (y3 - y0 + v * (y3 - cy)) / (sh * k),
+        0,
+        v / (sh * k),
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+      ].join(",") +
+      ")",
+  };
 }
 
 export const neutral = {
