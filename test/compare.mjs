@@ -132,7 +132,10 @@ try {
         [0, 79, 79.25, 24, 0, true],
         [2, 0, 16, 24],
       ];
-  for (const [song, from, to, fps, tail = 0, pixels = false] of cases)
+  const selected = process.env.PIXELS_ONLY
+    ? cases.filter((row) => row[5])
+    : cases;
+  for (const [song, from, to, fps, tail = 0, pixels = false] of selected)
     for (const precise of [false, true]) {
       const track = {
         ...(songs[song] ?? songs[0]),
@@ -156,6 +159,23 @@ try {
           "data:image/jpeg;base64," +
           readFileSync("src/assets/" + track.id + ".jpg").toString("base64"),
       };
+      if (pixels) {
+        // Chromium may choose different JPEG subsampling factors across two
+        // launches of the same revision. Decode the test cover once and give
+        // both pages the exact same lossless pixels at the displayed size.
+        // The album is still rendered and the whole frame is still compared.
+        track.media.cover.url = await parser.evaluate(async (url) => {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = Math.round(360 * 0.56);
+          canvas
+            .getContext("2d")
+            .drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL("image/png");
+        }, track.media.cover.url);
+      }
       const s = {
         ...defaults,
         credits: "Stage Lyrics",

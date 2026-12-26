@@ -60,6 +60,8 @@ STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
 
 ## 2.1 导出验证与故障定位
 
+[查看首版导出实测和限制](PERFORMANCE.md)。使用 `PIXELS_ONLY=1 npm run test:compare` 可以只跑整幅像素对照，同样需要指定 `STAGE_BASE`。
+
 先构建 2.1 和基准版本 `93b4115`。比较时使用相同的操作系统、字体、资源、编码器、缩放和显示环境。应用无需开启诊断即可导出。
 
 ```sh
