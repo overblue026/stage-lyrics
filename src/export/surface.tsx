@@ -147,6 +147,10 @@ export function surface(channelName: string, external = false) {
         }
         await frame();
         bus.postMessage({ ready: true });
+      } else if (external && show && data.settings) {
+        show.s = data.settings;
+        show.track = { ...show.track, title: data.title, artist: data.artist };
+        render();
       } else if (external && show && data.sync) {
         const x = data.sync;
         pos = x.time;
@@ -197,7 +201,7 @@ export function surface(channelName: string, external = false) {
         if (schedule.diagnostics) metrics.backgroundMs += animStart - start;
         const beforeFlow = metrics.backgroundMs;
         // Use substeps for the spring and word-mask clock at low output rates.
-        if (plan.precise && i > 0) {
+        if (i > 0) {
           const steps = Math.ceil(60 / plan.fps);
           for (let sub = 1; sub < steps; sub++) {
             const tick = (i - 1 + sub / steps) / plan.fps;

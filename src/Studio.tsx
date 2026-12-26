@@ -1,3 +1,10 @@
+import type { MatchController } from "./useMatches";
+import { emptyTitle, protect } from "./matching";
+import { Range, Calibration } from "./Range";
+import { lyricTime } from "./lyricTime";
+import { aspect } from "./aspect";
+import { RatioFields } from "./RatioFields";
+import { ratioPatch } from "./geometry";
 import { Matches } from "./Matches";
 import { Sequence, type AddMedia } from "./Sequence";
 import { ios } from "./native";
@@ -8,38 +15,24 @@ import {
   AudioLines,
   ArrowUp,
   ArrowDown,
-  FolderOpen,
-  Save,
   Plus,
   MonitorUp,
-  MonitorOff,
   Maximize,
-  LockKeyhole,
-  LockKeyholeOpen,
   Play,
   Pause,
   SkipBack,
   SkipForward,
   RotateCcw,
+  RotateCw,
   Trash2,
-  Settings2,
-  MicVocal,
-  Image,
-  LayoutGrid,
-  Music,
   Upload,
   Download,
-  FileMusic,
   Volume2,
   X,
   Square,
   Disc3,
   ChevronRight,
-  Keyboard,
   Check,
-  SunMoon,
-  Clapperboard,
-  FileText,
   AlertCircle,
 } from "lucide-react";
 import {
@@ -67,7 +60,10 @@ type Props = {
   locked: boolean;
   black: boolean;
   external: boolean;
-  aspect: number;
+  preview: (v: Partial<Settings>) => void;
+  undo: () => void;
+  canUndo: boolean;
+  redo?: () => void;
   dirty: boolean;
   busy: boolean;
   note: string;
@@ -80,7 +76,7 @@ type Props = {
   patch: (p: Partial<Track>) => void;
   attach: (k: Kind, f: File) => void;
   addMedia: AddMedia;
-  batch: () => void;
+  match: MatchController;
   action: (name: string) => void;
   folder: () => void;
   save: (copy?: boolean) => void;
@@ -94,14 +90,7 @@ type Props = {
   lock: (b: boolean) => void;
   blackout: (b: boolean) => void;
 };
-const tabs = [
-  ["曲目", Music],
-  ["布局", LayoutGrid],
-  ["歌词", MicVocal],
-  ["背景", Image],
-  ["结束", Clapperboard],
-  ["其他", Settings2],
-] as const;
+const tabs = ["曲目", "布局", "歌词", "背景"];
 function SelectFile({
   children,
   accept,
@@ -128,6 +117,10 @@ function SelectFile({
 }
 function Inspector({ p, tab }: { p: Props; tab: number }) {
   const { s, track, tune, patch } = p;
+  const offsetLimit =
+    Math.abs(track.options.offset ?? p.show.defaults.offset) > 5000
+      ? 60000
+      : 5000;
   const slider = (
     label: string,
     k: keyof Settings,
@@ -136,26 +129,35 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
     step = 1,
     unit = "%",
   ) => (
-    <label className="setting slider">
-      {label}
-      <input
-        aria-label={label}
-        type="range"
-        min={a}
-        max={b}
-        step={step}
-        value={Number(s[k])}
-        onChange={(e) => tune({ [k]: e.target.valueAsNumber })}
-      />
-      <output>
-        {s[k]}
-        {unit}
-      </output>
-    </label>
+    <Range
+      label={label}
+      key={k}
+      value={Number(s[k])}
+      min={a}
+      max={b}
+      step={step}
+      unit={unit}
+      preview={
+        ["sustain", "glow", "lift", "enlarge", "fade"].includes(k)
+          ? undefined
+          : (v) => p.preview({ [k]: v })
+      }
+      commit={(v) => tune({ [k]: v })}
+    />
   );
   const toggle = (label: string, k: keyof Settings) => (
     <label className="setting toggle">
-      {label}
+      {(
+        {
+          showCover: "显示封面",
+          centerText: "文字居中",
+          duet: "双声部",
+          seek: "允许拖动",
+          scale: "当前放大",
+          creditFull: "全屏显示",
+          keys: "快捷键",
+        } as Record<string, string>
+      )[k] ?? label}
       <input
         aria-label={label}
         type="checkbox"
@@ -196,31 +198,58 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
   );
   const field = (label: string, k: "title" | "artist" | "album") => (
     <label className="setting">
-      {label}
+      {k === "title" ? "歌名" : label}
       <input
+        aria-label={label}
         type="text"
         value={track[k]}
         placeholder="未填写"
-        onChange={(e) => patch({ [k]: e.target.value })}
+        onFocus={(e) => {
+          if (k === "title" && emptyTitle(track.title))
+            e.currentTarget.select();
+        }}
+        onCompositionStart={() => {
+          if (k === "title") p.match.cancel();
+        }}
+        onCompositionEnd={(e) => {
+          if (k === "title") p.match.titleChange(e.currentTarget.value, false);
+        }}
+        onBlur={() => {
+          if (k === "title") p.match.flush();
+        }}
+        onKeyDown={(e) => {
+          if (
+            k === "title" &&
+            e.key === "Enter" &&
+            !e.nativeEvent.isComposing
+          ) {
+            e.preventDefault();
+            p.match.flush();
+          }
+        }}
+        onChange={(e) => {
+          if (k === "title")
+            p.match.titleChange(
+              e.target.value,
+              (e.nativeEvent as InputEvent).isComposing,
+            );
+          else {
+            patch({ [k]: e.target.value, matched: protect(track, k) });
+            p.match.cancel();
+          }
+        }}
       />
     </label>
   );
   const file = (k: Kind) => (
     <>
       <SelectFile accept={types[k]} take={(f) => p.attach(k, f)}>
-        {k === "audio" ? (
-          <FileMusic />
-        ) : k === "lyrics" ? (
-          <FileText />
-        ) : (
-          <Image />
-        )}
         <span>
           {names[k]}
           <small>
             {track.media[k]?.error ??
               track.paths[k]?.split("/").pop() ??
-              "选择本地文件"}
+              "选择文件"}
           </small>
         </span>
         <Upload />
@@ -244,53 +273,53 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {field("歌曲名称", "title")}
           {field("歌手", "artist")}
           {field("专辑", "album")}
-          <h3>本地素材</h3>
+          <Matches track={track} match={p.match} />
+          <h3>素材</h3>
           {file("audio")}
           {file("lyrics")}
           {file("cover")}
           {lines && (
-            <div className="chips">
-              <span>{isWord ? "逐字" : "逐行"}</span>
+            <details className="lyricInfo">
+              <summary>{isWord ? "逐字" : "逐行"}</summary>
               <span>{lines.filter((l) => !l.isBG).length} 行</span>
               {lines.some((l) => l.isDuet) && <span>双声部</span>}
               <span>{lines.filter((l) => l.isBG).length} 处和声</span>
-            </div>
+              <small>{track.source}</small>
+            </details>
           )}
-          <Matches
-            track={track}
-            patch={patch}
-            batch={p.batch}
-            notify={p.notify}
-          />
-          <h3>管理曲单</h3>
-          <div className="tools">
-            <button onClick={() => p.move(-1)} disabled={!p.current}>
-              <ArrowUp />
-              上移
-            </button>
-            <button
-              onClick={() => p.move(1)}
-              disabled={p.current === p.show.tracks.length - 1}
-            >
-              <ArrowDown />
-              下移
-            </button>
-            <button onClick={p.remove} disabled={p.show.tracks.length === 1}>
-              <Trash2 />
-              移除
-            </button>
-          </div>
+          <details>
+            <summary>管理</summary>
+            <div className="tools">
+              <button onClick={() => p.move(-1)} disabled={!p.current}>
+                <ArrowUp />
+                上移
+              </button>
+              <button
+                onClick={() => p.move(1)}
+                disabled={p.current === p.show.tracks.length - 1}
+              >
+                <ArrowDown />
+                下移
+              </button>
+              <button onClick={p.remove} disabled={p.show.tracks.length === 1}>
+                <Trash2 />
+                移除
+              </button>
+            </div>
+          </details>
         </>
       )}
       {tab === 1 && (
         <>
-          <LayoutButton
-            s={s}
-            track={track}
-            deck={p.deck}
-            tune={tune}
-            aspect={p.aspect}
-          />
+          <div className="ratioRow">
+            <span>画幅</span>
+            <RatioFields
+              key={s.canvasRatio}
+              value={s.canvasRatio}
+              change={(value) => tune(ratioPatch(s, value))}
+            />
+          </div>
+          <LayoutButton s={s} track={track} deck={p.deck} tune={tune} />
           <h3>画面预设</h3>
           <div className="tools presets">
             <button
@@ -355,38 +384,56 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
             </>
           )}
           {toggle("歌词文字居中", "centerText")}
-          <h3>进度条</h3>
-          {menu("所在位置", "bar", {
-            cover: s.showCover ? "封面下方" : "跟随歌词",
-            lyrics: "歌词下方",
-            hidden: "隐藏",
-          })}
-          {s.bar !== "hidden" && (
-            <>
-              {slider("粗细", "barHeight", 2, 12, 1, "")}
-              {slider("不透明度", "barOpacity", 20, 100)}
-              {color("进度颜色", "barColor")}
-              {toggle("时间标记", "times")}
-              {toggle("舞台可拖动", "seek")}
-            </>
-          )}
+          <details>
+            <summary>进度条</summary>
+            {menu("所在位置", "bar", {
+              cover: s.showCover ? "封面下方" : "跟随歌词",
+              lyrics: "歌词下方",
+              hidden: "隐藏",
+            })}
+            {s.bar !== "hidden" && (
+              <>
+                {slider("粗细", "barHeight", 2, 12, 1, "")}
+                {slider("不透明度", "barOpacity", 20, 100)}
+                {color("进度颜色", "barColor")}
+                {toggle("时间标记", "times")}
+                {toggle("舞台可拖动", "seek")}
+              </>
+            )}
+          </details>
+          <details>
+            <summary>片尾</summary>
+            <textarea
+              aria-label="演唱者信息"
+              value={s.credits}
+              rows={5}
+              onChange={(e) => tune({ credits: e.target.value })}
+              placeholder={"演唱\n" + (track.artist || track.title)}
+            />
+
+            {toggle("全屏居中，淡出封面", "creditFull")}
+            {slider("文字大小", "creditSize", 50, 155, 5)}
+            {slider("淡入时长", "creditFade", 0, 4000, 100, " ms")}
+            <button
+              className="wide"
+              onClick={() =>
+                p.deck.phase === "ended"
+                  ? p.deck.reset()
+                  : p.deck.seek(p.deck.duration)
+              }
+            >
+              {p.deck.phase === "ended" ? "回开头" : "预览片尾"}
+              <ChevronRight />
+            </button>
+          </details>
         </>
       )}
       {tab === 2 && (
         <>
           <h3>时间校准</h3>
-          {slider("歌词偏移", "offset", -5000, 5000, 10, " ms")}
-          <div className="tools">
-            <button onClick={() => tune({ offset: s.offset - 10 })}>
-              −10 ms
-            </button>
-            <button onClick={() => tune({ offset: 0 })}>归零</button>
-            <button onClick={() => tune({ offset: s.offset + 10 })}>
-              +10 ms
-            </button>
-          </div>
-          <p>正值让歌词提前，负值让歌词延后。</p>
-          <h3>声部与排版</h3>
+          {slider("歌词偏移", "offset", -offsetLimit, offsetLimit, 10, " ms")}
+          <Calibration value={s.offset} commit={(offset) => tune({ offset })} />
+          <h3>排版</h3>
           {toggle("双声部左右对齐", "duet")}
           {toggle("背景和声", "harmony")}
           {s.harmony && slider("和声字号", "harmonySize", 40, 90)}
@@ -401,61 +448,63 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {slider("行间距", "spacing", 40, 200)}
           {color("歌词颜色", "color")}
           {slider("非当前行", "dim", 10, 75)}
-          <h3>动态效果</h3>
-          <div className="tools presets">
-            <button
-              onClick={() =>
-                tune({
-                  sustain: 1000,
-                  glow: 100,
-                  lift: 100,
-                  enlarge: 100,
-                  contrast: 53,
-                  fade: 50,
-                })
-              }
-            >
-              原版
-            </button>
-            <button
-              onClick={() =>
-                tune({
-                  sustain: 700,
-                  glow: 225,
-                  lift: 145,
-                  enlarge: 185,
-                  contrast: 34,
-                  fade: 50,
-                })
-              }
-            >
-              增强
-            </button>
-            <button
-              onClick={() =>
-                tune({
-                  sustain: 900,
-                  glow: 130,
-                  lift: 78,
-                  enlarge: 92,
-                  contrast: 44,
-                  fade: 85,
-                })
-              }
-            >
-              柔和
-            </button>
-          </div>
-          {slider("延音门槛", "sustain", 450, 1800, 50, " ms")}
-          {slider("延音辉光", "glow", 0, 350, 5)}
-          {slider("延音放大", "enlarge", 0, 300, 5)}
-          {slider("逐字上浮", "lift", 0, 250, 5)}
-          {slider("待唱字亮度", "contrast", 10, 80)}
-          {toggle("远行模糊", "blur")}
-          {toggle("当前行放大", "scale")}
-          {toggle("弹性滚动", "spring")}
-          {s.spring && slider("滚动速度", "speed", 60, 185, 5)}
-          {slider("逐字渐变宽度", "fade", 10, 150, 5)}
+          <details>
+            <summary>动效</summary>
+            <div className="tools presets">
+              <button
+                onClick={() =>
+                  tune({
+                    sustain: 1000,
+                    glow: 100,
+                    lift: 100,
+                    enlarge: 100,
+                    contrast: 53,
+                    fade: 50,
+                  })
+                }
+              >
+                原版
+              </button>
+              <button
+                onClick={() =>
+                  tune({
+                    sustain: 700,
+                    glow: 225,
+                    lift: 145,
+                    enlarge: 185,
+                    contrast: 34,
+                    fade: 50,
+                  })
+                }
+              >
+                增强
+              </button>
+              <button
+                onClick={() =>
+                  tune({
+                    sustain: 900,
+                    glow: 130,
+                    lift: 78,
+                    enlarge: 92,
+                    contrast: 44,
+                    fade: 85,
+                  })
+                }
+              >
+                柔和
+              </button>
+            </div>
+            {slider("延音门槛", "sustain", 450, 1800, 50, " ms")}
+            {slider("延音辉光", "glow", 0, 350, 5)}
+            {slider("延音放大", "enlarge", 0, 300, 5)}
+            {slider("逐字上浮", "lift", 0, 250, 5)}
+            {slider("待唱亮度", "contrast", 10, 80)}
+            {toggle("远行模糊", "blur")}
+            {toggle("当前行放大", "scale")}
+            {toggle("弹性滚动", "spring")}
+            {s.spring && slider("滚动速度", "speed", 60, 185, 5)}
+            {slider("渐变宽度", "fade", 10, 150, 5)}
+          </details>
         </>
       )}
       {tab === 3 && (
@@ -464,18 +513,13 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {menu("背景类型", "backdrop", {
             flow: "流体渐变",
             video: "循环视频",
-            image: "图片或动图",
+            image: "图片动图",
             sequence: "混合轮换",
             solid: "纯色",
           })}
           {s.backdrop === "flow" && slider("流动速度", "flow", 0, 250, 5)}
           {s.backdrop === "solid" && color("背景颜色", "solid")}
-          {s.backdrop === "video" && (
-            <>
-              {file("video")}
-              <p>静音循环播放，独立于歌曲进度。未选择视频时使用流体背景。</p>
-            </>
-          )}
+          {s.backdrop === "video" && <>{file("video")}</>}
           {s.backdrop === "image" && file("image")}
           {s.backdrop === "sequence" && (
             <>
@@ -497,84 +541,73 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {slider("模糊", "soften", 0, 80, 1, "")}
         </>
       )}
-      {tab === 4 && (
-        <>
-          <h3>演唱者信息</h3>
-          <textarea
-            aria-label="演唱者信息"
-            value={s.credits}
-            rows={5}
-            onChange={(e) => tune({ credits: e.target.value })}
-            placeholder={"演唱\n" + (track.artist || track.title)}
-          />
-          <p>第二行突出显示。留空使用歌手名，也可以只填写一行姓名。</p>
-          {toggle("全屏居中，淡出封面", "creditFull")}
-          {slider("文字大小", "creditSize", 50, 155, 5)}
-          {slider("淡入时长", "creditFade", 0, 4000, 100, " ms")}
-          <button
-            className="wide"
-            onClick={() =>
-              p.deck.phase === "ended"
-                ? p.deck.reset()
-                : p.deck.seek(p.deck.duration)
-            }
-          >
-            {p.deck.phase === "ended" ? "返回开头" : "跳转至结束画面"}
-            <ChevronRight />
-          </button>
-          <p>音频结束后保持画面，直至手动重播或切歌。</p>
-        </>
-      )}
       {tab === 5 && (
         <>
           <SizePreference />
+          <div className="tools menuTools">
+            <button onClick={p.folder} aria-label="打开文件夹">
+              打开
+            </button>
+            <button onClick={() => p.save()} aria-label="保存">
+              保存
+            </button>
+          </div>
           <h3>现场播放</h3>
           {slider("起播延迟", "delay", 0, 30, 1, " 秒")}
           {slider("音量", "volume", 0, 100)}
           {toggle("播放快捷键", "keys")}
-          <p>S 及右键始终可打开控制台。暂停后继续播放无需再次等待。</p>
-          <h3>样式与配置</h3>
-          <button className="wide" onClick={() => p.action("default")}>
-            将当前样式与播放设置作为默认
-            <ChevronRight />
-          </button>
-          <button
-            className="wide"
-            onClick={() => {
-              if (confirm("将本曲恢复为全局默认设置？")) p.action("reset");
-            }}
-          >
-            本曲恢复为默认
-            <RotateCcw />
-          </button>
-          <button
-            className="wide"
-            onClick={() => {
-              if (confirm("重置本曲和全局默认设置？")) p.action("factory");
-            }}
-          >
-            重置本曲及全局默认
-            <RotateCcw />
-          </button>
-          <div className="tools">
-            <SelectFile accept=".json" take={p.importList}>
-              <Upload />
-              导入配置
-            </SelectFile>
-            <button onClick={p.exportList}>
-              <Download />
-              导出配置
+          <details className="keyHelp">
+            <summary>快捷键</summary>{" "}
+            {Object.entries({
+              "播放 / 暂停": "空格",
+              切换曲目: "Shift + ← →",
+              "前后 5 秒": "← →",
+              回到开头: "R",
+              黑屏: "B",
+              全屏: "F",
+              控制台: "S",
+            }).map(([k, v]) => (
+              <div key={k}>
+                {k}
+                <kbd>{v}</kbd>
+              </div>
+            ))}
+          </details>
+          <details>
+            <summary>配置</summary>
+            <button className="wide" onClick={() => p.action("default")}>
+              设为默认
+              <ChevronRight />
             </button>
-          </div>
-          <p>
-            配置文件使用相对路径，不包含音频或视频。点击顶部保存即可写入整个演出文件夹。
-          </p>
-          <h3>来源</h3>
-          <p>
-            逐字渲染 · Apple Music-like Lyrics (AMLL)
-            <br />
-            引擎及源码许可见随附的使用说明。
-          </p>
+            <button
+              className="wide"
+              onClick={() => {
+                if (confirm("将本曲恢复为全局默认设置？")) p.action("reset");
+              }}
+            >
+              重置本曲
+              <RotateCcw />
+            </button>
+            <button
+              className="wide"
+              onClick={() => {
+                if (confirm("重置本曲和全局默认设置？")) p.action("factory");
+              }}
+            >
+              全部重置
+              <RotateCcw />
+            </button>
+            <div className="tools">
+              <SelectFile accept=".json" take={p.importList}>
+                <Upload />
+                导入配置
+              </SelectFile>
+              <button onClick={p.exportList}>
+                <Download />
+                导出配置
+              </button>
+            </div>
+          </details>
         </>
       )}
     </div>
@@ -588,7 +621,7 @@ function Monitor({ p }: { p: Props }) {
     const h = setInterval(() => tick((n) => n + 1), 100);
     return () => clearInterval(h);
   }, [deck.phase]);
-  const time = deck.now() * 1000 + s.offset;
+  const time = lyricTime(deck.now(), s.offset);
   const lines = track.media.lyrics?.lines?.filter((l) => !l.isBG) ?? [];
   const i = lines.findLastIndex((l) => l.startTime <= time);
   const wait = deck.phase === "waiting",
@@ -601,7 +634,7 @@ function Monitor({ p }: { p: Props }) {
           <span>{track.artist}</span>
         </div>
         <strong className={wait ? "waiting" : ""}>
-          {wait ? deck.remaining() + " 秒后播放" : statusText[deck.phase]}
+          {wait ? deck.remaining() + " 秒" : statusText[deck.phase]}
         </strong>
       </div>
       <Progress deck={deck} s={s} locked={locked || p.busy} studio />
@@ -639,10 +672,11 @@ function Monitor({ p }: { p: Props }) {
         </div>
         <button
           title="切换黑屏"
+          aria-label="切换黑屏"
           className={p.black ? "marked" : ""}
           onClick={() => p.blackout(!p.black)}
         >
-          <SunMoon />
+          黑屏
         </button>
       </div>
       <section className="cue">
@@ -685,26 +719,49 @@ export function Studio(p: Props) {
   const check = useRef<HTMLDialogElement>(null);
   const { show, s, deck, locked, busy } = p;
   const disabled = locked || busy;
+  const pane = useRef<HTMLElement>(null);
+  const visit = (next: number) => {
+    nav(next);
+    if (matchMedia("(max-width:860px)").matches)
+      requestAnimationFrame(() =>
+        pane.current?.scrollIntoView({ block: "start" }),
+      );
+  };
   return (
     <div className="studio">
       <header>
         <h2>
           <AudioLines />
-          Stage Lyrics<small>控制台</small>
+          Stage Lyrics
         </h2>
         <div className="headActions">
-          <button disabled={disabled} onClick={p.folder}>
-            <FolderOpen />
-            <span>打开文件夹</span>
+          <button
+            className={tab === 5 ? "marked" : ""}
+            onClick={() => visit(tab === 5 ? 0 : 5)}
+          >
+            更多
           </button>
           <button
-            disabled={disabled}
-            onClick={() => p.save()}
-            aria-label="保存"
-            className="highlight"
+            className={locked ? "marked" : ""}
+            onClick={() => p.lock(!locked)}
+            disabled={busy}
+            title="演出锁定"
           >
-            <Save />
-            保存{p.dirty ? " *" : ""}
+            {locked ? "解锁" : "锁定"}
+          </button>
+          <button
+            onClick={p.dual}
+            aria-label={p.external ? "关闭副屏" : "独立舞台"}
+            className={p.external ? "marked" : ""}
+          >
+            {p.external ? "关副屏" : "副屏"}
+          </button>
+          <button
+            onClick={p.hide}
+            className="primary"
+            aria-label={p.external ? "前往舞台" : "展示舞台"}
+          >
+            上台
           </button>
           <ExportButton
             track={p.track}
@@ -712,24 +769,6 @@ export function Studio(p: Props) {
             deck={deck}
             disabled={disabled}
           />
-          <i />
-          <button
-            className={locked ? "marked" : ""}
-            onClick={() => p.lock(!locked)}
-            disabled={busy}
-            title="演出锁定"
-          >
-            {locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-            <span>{locked ? "解锁" : "锁定"}</span>
-          </button>
-          <button onClick={p.dual}>
-            {p.external ? <MonitorOff /> : <MonitorUp />}
-            {p.external ? "关闭副屏" : "独立舞台"}
-          </button>
-          <button onClick={p.hide} className="primary">
-            <Maximize />
-            {p.external ? "前往舞台" : "展示舞台"}
-          </button>
         </div>
       </header>
       <aside className="library">
@@ -742,9 +781,7 @@ export function Studio(p: Props) {
           folder={p.folder}
         />
         <div className="caption">
-          <h3>
-            演出曲单 <small>{show.tracks.length}</small>
-          </h3>
+          <h3>曲单</h3>
           <button
             title="添加歌曲"
             disabled={disabled}
@@ -774,9 +811,9 @@ export function Studio(p: Props) {
                 )}
                 <div>
                   <b>{t.title || "未命名"}</b>
-                  <small>{t.artist || "未填写歌手"}</small>
+                  <small>{t.artist || "歌手待定"}</small>
                 </div>
-                {info ? <AlertCircle className="issue" /> : <Check />}
+                {info && <AlertCircle className="issue" />}
               </button>
             );
           })}
@@ -785,41 +822,13 @@ export function Studio(p: Props) {
           className="checkButton"
           onClick={() => check.current?.showModal()}
         >
-          <Check />
-          演出前检查
+          检查
         </button>
-        <div className="folder">
-          <FolderOpen />
-          {show.dir?.name || show.name || "内置曲单"}
-        </div>
-        <section className="shortcuts">
-          <h3>
-            <Keyboard />
-            现场快捷键
-          </h3>
-          {Object.entries({
-            "播放 / 暂停": "空格",
-            切换曲目: "Shift + ← →",
-            "前后 5 秒": "← →",
-            回到开头: "R",
-            黑屏: "B",
-            全屏: "F",
-            控制台: "S",
-          }).map(([k, v]) => (
-            <div key={k}>
-              {k}
-              <kbd>{v}</kbd>
-            </div>
-          ))}
-        </section>
       </aside>
       <main>
         <div className="monitor">
           <div className="caption">
-            <h3>
-              <i className={p.black ? "off" : ""} />
-              {p.external ? "副屏输出" : "舞台预览"}
-            </h3>
+            <h3>{p.external ? "副屏输出" : "舞台预览"}</h3>
             <span>
               {p.black ? (
                 "黑屏中"
@@ -836,42 +845,61 @@ export function Studio(p: Props) {
           <div
             className="screen"
             style={{
-              aspectRatio: p.aspect,
-              width: "min(100%, " + p.aspect * 42 + "vh)",
+              aspectRatio: aspect(s.canvasRatio),
+              width: "min(100%, " + aspect(s.canvasRatio) * 42 + "vh)",
             }}
           >
             {p.children}
           </div>
           <Monitor p={p} />
-          {(deck.error || issues(p.track, s)) && (
+          {(deck.error ||
+            (issues(p.track, s) && issues(p.track, s) !== "无声预演")) && (
             <div className="notice">
               <AlertCircle />
               {deck.error || issues(p.track, s)}
-              {deck.silent ? " · 请在曲目中导入本地音频" : ""}
             </div>
           )}
         </div>
       </main>
-      <aside className="inspector">
+      <aside className="inspector" ref={pane}>
         <nav>
-          {tabs.map(([l, Icon], i) => (
+          {tabs.map((l, i) => (
             <button
               key={l}
-              onClick={() => nav(i)}
+              onClick={() => visit(i)}
               className={i === tab ? "on" : ""}
             >
-              <Icon />
               {l}
             </button>
           ))}
+          <button
+            className="undoButton"
+            disabled={disabled || !p.canUndo}
+            onClick={p.undo}
+            title="撤销参数"
+            aria-label="撤销参数"
+          >
+            <RotateCcw />
+          </button>
+          {p.redo && (
+            <button
+              className="undoButton"
+              disabled={disabled}
+              onClick={p.redo}
+              title="重做参数"
+              aria-label="重做参数"
+            >
+              <RotateCw />
+            </button>
+          )}
         </nav>
         <fieldset disabled={disabled} key={tab}>
-          <Inspector p={p} tab={tab} />
+          <Inspector p={p} tab={tab} key={p.track.id} />
         </fieldset>
       </aside>
       <dialog ref={check} className="checklist">
         <div className="caption">
-          <h3>演出前检查</h3>
+          <h3>检查</h3>
           <button onClick={() => check.current?.close()} aria-label="关闭检查">
             <X />
           </button>
@@ -901,9 +929,6 @@ export function Studio(p: Props) {
             </button>
           );
         })}
-        <p>
-          检查已读入的素材与时间轴。演出前请在实际音响和屏幕上试播，确认起始时间、音量与字幕同步。
-        </p>
       </dialog>
       {(busy || p.note) && (
         <div className="toast" role="status">

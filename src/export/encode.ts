@@ -32,7 +32,6 @@ export type Plan = {
   to: number;
   tail: number;
   sound: boolean;
-  precise: boolean;
   mbps: number;
   compatible: boolean;
 };
@@ -300,7 +299,7 @@ export async function encode(
   thumbnail?: (frame: VideoFrame) => void,
 ) {
   if (!native) throw Error("请在 Stage Lyrics 客户端使用合成导出");
-  const { width, height, from, to, fps, tail } = plan;
+  const { from, to, fps, tail } = plan;
   const length = to - from + tail,
     count = Math.ceil(length * fps - 1e-7);
   signal.throwIfAborted();

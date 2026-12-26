@@ -59,7 +59,7 @@ try {
   await page.getByText(/本机编码器不支持/).waitFor();
   assert(await d.getByRole("button", { name: "开始合成" }).isDisabled());
   await d.getByLabel("分辨率").selectOption("1080");
-  await click("9:16", d);
+  assert.equal(await d.locator(".canvasSummary strong").innerText(), "9:16");
   await page.waitForTimeout(300);
   assert(!(await d.getByRole("button", { name: "开始合成" }).isDisabled()));
   await d.evaluate((el) => (el.scrollTop = 0));

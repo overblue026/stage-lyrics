@@ -1,18 +1,8 @@
+import { aspect, pixels as dims } from "../aspect";
 import { preference, remember } from "../preferences";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Film,
-  Download,
-  X,
-  Check,
-  Monitor,
-  Smartphone,
-  Square,
-  SlidersHorizontal,
-  LoaderCircle,
-  ChevronRight,
-} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Film, X, Check, SlidersHorizontal, LoaderCircle } from "lucide-react";
 import { clock, clamp, type Track, type Settings } from "../library";
 import type { Transport } from "../transport";
 import { call, mobile, ios } from "../native";
@@ -26,13 +16,7 @@ type Props = {
   deck: Transport;
   disabled: boolean;
 };
-const shapes = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "自定义"];
-const levels = [480, 720, 1080, 1440, 2160];
-const dims = (shape: string, short: number): [number, number] => {
-  const [a, b] = shape.split(":").map(Number);
-  const side = (r: number) => Math.round((r * short) / Math.min(a, b) / 2) * 2;
-  return [side(a), side(b)];
-};
+const levels = [360, 480, 720, 1080, 1440, 2160];
 const acceptable = (w: number, h: number) =>
   Number.isInteger(w) &&
   Number.isInteger(h) &&
@@ -53,14 +37,14 @@ export function ExportButton(props: Props) {
     <>
       <button
         className="exportBtn"
+        aria-label="导出视频"
         disabled={props.disabled || !props.deck.duration}
         onClick={() => {
           props.deck.hold();
           set(true);
         }}
       >
-        <Film />
-        导出视频
+        导出
       </button>
       {open &&
         createPortal(
@@ -83,19 +67,31 @@ function ExportDialog({
   const [settings] = useState(initial);
   const [pref] = useState(() =>
     preference("export", {
-      shape: "16:9",
       quality: 1080,
-      custom: [1920, 1080],
       fps: mobile ? 30 : 60,
       format: "mp4",
-      precise: false,
       mbps: 0,
       compatible: false,
     }),
   );
-  const [shape, setShape] = useState(pref.shape),
-    [quality, setQuality] = useState(pref.quality);
-  const [custom, dimensions] = useState(pref.custom);
+  const shape = settings.canvasRatio;
+  const sizes = levels.filter((n) => acceptable(...dims(shape, n)));
+  const [quality, setQuality] = useState(
+    sizes.includes(pref.quality)
+      ? pref.quality
+      : sizes.includes(1080)
+        ? 1080
+        : sizes.at(-1)!,
+  );
+  const [custom, dimensions] = useState(() => dims(shape, quality));
+  const resize = (side: number, value: number) => {
+    const r = aspect(shape);
+    dimensions(
+      side === 0
+        ? [value, Math.round(value / r / 2) * 2]
+        : [Math.round((value * r) / 2) * 2, value],
+    );
+  };
   const [fps, rate] = useState(pref.fps),
     [format, container] = useState<Container>(
       ios ? "mp4" : (pref.format as Container),
@@ -107,34 +103,26 @@ function ExportDialog({
   const [tail, credits] = useState(0);
   const canSound = !!track.media.audio?.file;
   const [sound, audio] = useState(canSound);
-  const [center, align] = useState(settings.centerText);
-  const s = useMemo(
-    () => ({ ...settings, centerText: center }),
-    [settings, center],
-  );
-  const [precise, mode] = useState(pref.precise),
-    [mbps, qualityRate] = useState(pref.mbps),
+  const s = settings;
+  const [mbps, qualityRate] = useState(pref.mbps),
     [play, playing] = useState(false);
   const [progress, report] = useState<{ percent: number; step: string } | null>(
     null,
   );
   const [status, say] = useState(""),
     [fail, error] = useState("");
-  const [width, height] = shape === "自定义" ? custom : dims(shape, quality);
+  const [width, height] = !quality ? custom : dims(shape, quality);
   const [compatible, fallback] = useState(pref.compatible);
   useEffect(
     () =>
       remember("export", {
-        shape,
-        quality,
-        custom,
+        quality: quality || pref.quality,
         fps,
         format,
-        precise,
         mbps,
         compatible,
       }),
-    [shape, quality, custom, fps, format, precise, mbps, compatible],
+    [quality, fps, format, mbps, compatible],
   );
   const [available, support] = useState<boolean | null>(mobile ? null : true);
   const plan = {
@@ -147,7 +135,6 @@ function ExportDialog({
     to,
     tail,
     sound,
-    precise,
     mbps,
   };
   const size = volume(plan);
@@ -219,11 +206,6 @@ function ExportDialog({
     begin(start);
     end(stop);
     time(clamp(at, start, stop));
-  };
-  const choose = (v: string) => {
-    if (v === "自定义") dimensions([width, height]);
-    else if (!acceptable(...dims(v, quality))) setQuality(1080);
-    setShape(v);
   };
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -411,11 +393,11 @@ function ExportDialog({
                 {status}
               </span>
             ) : running ? (
-              "演出已暂停，合成结束后请手动恢复。请保持应用在前台。"
+              "演出暂停"
             ) : canSound ? (
-              "按当前舞台布局和歌词偏移合成，不包含起播等待。"
+              ""
             ) : (
-              "当前曲目没有音频，将生成无声视频。可在「曲目」中导入本地音频。"
+              "无声导出"
             )}
           </div>
         </div>
@@ -424,87 +406,49 @@ function ExportDialog({
           disabled={running}
           onChange={resetMessage}
         >
-          <div className="modes render-shapes" style={{ marginBottom: 18 }}>
-            {["快速合成", "精确逐帧"].map((v, i) => (
-              <button
-                key={v}
-                aria-pressed={Number(precise) === i}
-                onClick={() => {
-                  resetMessage();
-                  mode(!!i);
-                }}
-              >
-                {v}
-              </button>
-            ))}
+          <div className="render-line canvasSummary">
+            <span>画幅</span>
+            <strong>{shape}</strong>
           </div>
-          <p className="render-tip">
-            {precise
-              ? "全速逐帧合成，低帧率时额外计算字效和弹簧过渡。"
-              : "按设备可用速度合成，保留全部输出帧和逐字动效。"}
-          </p>
-          <h4>画幅比例</h4>
-          <div className="render-shapes">
-            {shapes.map((v, i) => {
-              const Icon = [Monitor, Smartphone, Square][i];
-              return (
-                <button
-                  key={v}
-                  aria-pressed={shape === v}
-                  onClick={() => {
-                    resetMessage();
-                    choose(v);
-                  }}
-                >
-                  {Icon && <Icon />}
-                  {v}
-                </button>
-              );
-            })}
-          </div>
-          {shape === "自定义" ? (
+          <label className="render-line">
+            分辨率
+            <select
+              aria-label="分辨率"
+              value={quality}
+              onChange={(e) => {
+                if (quality && +e.target.value === 0)
+                  dimensions(dims(shape, quality));
+                setQuality(+e.target.value);
+              }}
+            >
+              {sizes.map((q) => (
+                <option key={q} value={q}>
+                  {dims(shape, q).join(" × ")}
+                  {q === 2160 && ["16:9", "9:16"].includes(shape)
+                    ? " · 4K"
+                    : ""}
+                </option>
+              ))}
+              <option value={0}>自定义</option>
+            </select>
+          </label>
+          {!quality && (
             <div className="render-pair">
               {["宽度", "高度"].map((v, i) => (
                 <label key={v}>
-                  {v}（像素）
+                  {v}
                   <input
                     aria-label={v}
                     type="number"
                     min={128}
                     max={4096}
-                    step="2"
+                    step={2}
                     value={custom[i] || ""}
-                    onChange={(e) =>
-                      dimensions(
-                        custom.map((a, j) =>
-                          i === j ? Number(e.target.value) : a,
-                        ),
-                      )
-                    }
+                    onChange={(e) => resize(i, +e.target.value)}
                   />
                 </label>
               ))}
             </div>
-          ) : (
-            <label className="render-line">
-              分辨率
-              <select
-                aria-label="分辨率"
-                value={quality}
-                onChange={(e) => setQuality(Number(e.target.value))}
-              >
-                {levels
-                  .filter((q) => acceptable(...dims(shape, q)))
-                  .map((q) => (
-                    <option value={q} key={q}>
-                      {dims(shape, q).join(" × ")}
-                      {q === 2160 && ["16:9", "9:16"].includes(shape)
-                        ? " · 4K"
-                        : ""}
-                    </option>
-                  ))}
-              </select>
-            </label>
           )}
           <div className="render-pair">
             <label>
@@ -565,7 +509,7 @@ function ExportDialog({
             </label>
           </div>
           <label className="render-line">
-            追加结束字幕
+            片尾
             <select
               aria-label="追加结束字幕"
               value={tail}
@@ -585,44 +529,39 @@ function ExportDialog({
           <label className="render-check">
             <input
               type="checkbox"
-              checked={center}
-              onChange={(e) => align(e.target.checked)}
-            />
-            歌词文字居中
-          </label>
-          <label className="render-check">
-            <input
-              type="checkbox"
               disabled={!canSound}
               checked={sound}
               onChange={(e) => audio(e.target.checked)}
             />
-            包含歌曲音频{canSound ? " · " + s.volume + "%" : "（未导入）"}
+            包含音频{canSound ? " · " + s.volume + "%" : ""}
           </label>
-          <label className="render-line">
-            目标码率
-            <select
-              aria-label="目标码率"
-              value={mbps}
-              onChange={(e) => qualityRate(+e.target.value)}
-            >
-              {[0, 6, 12, 24, 35, 50, 80, 100].map((v) => (
-                <option value={v} key={v}>
-                  {v ? v + " Mbps" : "自动"}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!mobile && (
-            <label className="render-check">
-              <input
-                type="checkbox"
-                checked={compatible}
-                onChange={(e) => fallback(e.target.checked)}
-              />
-              兼容模式 · 关闭共享纹理和硬件优先
+          <details>
+            <summary>高级</summary>
+            <label className="render-line">
+              目标码率
+              <select
+                aria-label="目标码率"
+                value={mbps}
+                onChange={(e) => qualityRate(+e.target.value)}
+              >
+                {[0, 6, 12, 24, 35, 50, 80, 100].map((v) => (
+                  <option value={v} key={v}>
+                    {v ? v + " Mbps" : "自动"}
+                  </option>
+                ))}
+              </select>
             </label>
-          )}
+            {!mobile && (
+              <label className="render-check">
+                <input
+                  type="checkbox"
+                  checked={compatible}
+                  onChange={(e) => fallback(e.target.checked)}
+                />
+                兼容模式
+              </label>
+            )}
+          </details>
         </fieldset>
       </div>
       <div className="render-foot">
@@ -646,9 +585,7 @@ function ExportDialog({
           </button>
         ) : (
           <button className="render-go" onClick={start} disabled={!!issue}>
-            <Download />
             开始合成
-            <ChevronRight />
           </button>
         )}
       </div>

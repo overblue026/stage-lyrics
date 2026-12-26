@@ -201,7 +201,10 @@ try {
   );
   await dialog.getByLabel("分辨率").selectOption("480");
   await dialog.getByLabel("帧率").selectOption("30");
-  await click("精确逐帧", dialog);
+  assert.equal(
+    await dialog.locator(".canvasSummary strong").innerText(),
+    "16:9",
+  );
   await dialog.getByLabel("起点（秒）").fill("79");
   await dialog.getByLabel("终点（秒）").fill("79.2");
   await click("开始合成", dialog);

@@ -10,9 +10,9 @@ Stage Lyrics for Windows, Android, iPhone and iPad plays local backing tracks an
 
 1. On Windows 10 or 11 x64, extract the entire archive and launch `Stage Lyrics.exe`. Press **S** or right-click to open the console. On Android 10 or later, install the APK and long-press an empty area of the stage. A current Android System WebView is recommended. On iOS or iPadOS 16.5+, sign the device IPA with your own development identity and provisioning profile before installation. Long-press the stage to open the console.
 2. Choose 曲目 to import an audio track, cover and timed lyrics. The included examples are silent. Use recordings you have permission to play. Plain LRC provides line timing. Enhanced LRC, YRC and word-timed TTML support word highlighting. For alternating duet lines and smaller background vocals, use TTML with singer and harmony tags.
-3. Wait for 已自动保存 in 我的演出. Each named show has separate settings. Media is copied to a local content-addressed library. The app restores the last selection at time zero. Use 导出完整文件夹 to back up the playlist with all original files. Use 打开文件夹 to import a show, including version 1 playlists.
-4. Click the cover or press Space. The first start and replay wait ten seconds by default. A second click cancels the countdown. Pause and resume are immediate. Change the delay in 其他.
-5. On Windows use Extend mode, choose 独立舞台, move the output window onto the projector and press **F**. The console controls audio. On Android and iOS the connected display must be available as a separate presentation display.
+3. The app automatically saves the current show and reports save failures. Each named show has separate settings. Media is copied to a local content-addressed library. The app restores the last selection at time zero. Use 我的演出 → 备份演出 to back up the playlist with all original files. Use 更多 → 打开 to import a show, including version 1 playlists.
+4. Click the cover or press Space. The first start and replay wait ten seconds by default. A second click cancels the countdown. Pause and resume are immediate. Change the delay in 更多.
+5. On Windows use Extend mode, choose 副屏, move the output window onto the projector and press **F**. The console controls audio. On Android and iOS the connected display must be available as a separate presentation display.
 
 | Keyboard | Action |
 | --- | --- |
@@ -24,26 +24,26 @@ Stage Lyrics for Windows, Android, iPhone and iPad plays local backing tracks an
 
 ## Import and organize
 
-Import a folder with audio, matching timed lyrics and cover art. The player reads local tags, filenames and embedded images. To fill gaps it can query the AMLL TTML database, LRCLIB and iTunes using song and artist names. Duration comparison happens locally. Audio stays on the device. Turn off 导入后自动联网补全 under 曲目 for fully offline imports. Compare versions by duration and lyric preview. The player uses existing timed lyrics and does not transcribe audio.
+Enter just a song title under 曲目 and press Enter to fill in the best available artist, album, cover and synchronized lyrics. Use 换版 to compare alternatives or 撤销 to undo. You can also import a folder with audio, matching timed lyrics and cover art. The player reads local tags, filenames and embedded images. To fill gaps it can query the AMLL TTML database, LRCLIB and iTunes using song and artist names. Duration comparison happens locally. Audio stays on the device. Turn off 自动联网 under 曲目 → 匹配设置 for fully offline imports. Compare versions by duration and lyric preview. The player uses existing timed lyrics and does not transcribe audio.
 
 GIF, animated WebP and APNG work as covers and backgrounds. Use 背景 → 混合轮换 to combine photos, animations and muted videos. Each entry defaults to eight seconds with a one-second fade. Set cue times and adjust crop, zoom, position and opacity individually. The sequence follows playback, seeking and export. A standalone ambient video loops independently. iOS also supports the system photo picker.
 
-On Windows use Ctrl plus or minus to resize control text and Ctrl 0 to restore the default. The stage and export keep their own typography.
+On Windows use Ctrl plus or minus to resize text, sliders and buttons and Ctrl 0 to restore the default. The stage and export keep their own typography.
 
 ## Edit the stage
 
-Open 布局 → 编辑双区块画布. Choose the destination aspect ratio, then position the album and lyric blocks within adjustable margins. Drag corners for perspective, pinch to resize, or use the numeric sliders. Snap to the center and adjacent edges. Hold Alt to suspend snapping. Each block has separate opacity, brightness, shadow, glow color and softness controls. Apply and save the show to retain layouts for multiple aspect ratios.
+Choose a per-song aspect ratio in 布局 → 画幅. New songs inherit it from the preceding song. Open 编辑画布 and position the album and lyric blocks within adjustable margins. Drag corners for perspective, pinch to resize, or use the numeric sliders. Snap to the center and adjacent edges. Hold Alt to suspend snapping. Each block has separate opacity, brightness, shadow, glow color and softness controls. Text reflows to fit the projected plane. Select 歌词 and adjust 字号 to fine-tune the font size. Each drag is a single undo step. Ctrl+Z undoes it and Ctrl+Y redoes it. Apply to save your layout.
 
-![Perspective editor with safety guides, independent light and shadow controls](docs/images/editor.jpg)
+![Perspective editor with safety guides, lyric sizing, snapping and alignment controls](docs/images/editor.jpg)
 
-The 歌词 panel controls word lift, sustained note duration, enlargement, glow, spring behavior, blur, translations, duet and harmony display. Hide the cover for a lyrics-only layout over a looping muted video. Use 结束 for end credits.
+The 歌词 panel controls word lift, sustained note duration, enlargement, glow, spring behavior, blur, translations, duet and harmony display. Hide the cover for a lyrics-only layout over a looping muted video. Use 布局 → 片尾 for end credits.
 
 ## Export locally
 
-Open 导出视频. Select 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 or a custom even size. Choose frame rate, bitrate, in and out points, end credits and audio. Check a short excerpt before committing to a full song.
+Open 导出. The main stage, preview, external display and export share the song’s aspect ratio and text alignment. Other screen sizes use centered letterboxing. Pick an output resolution or enter one even dimension to derive the other. Choose frame rate, bitrate, in and out points, end credits and audio. Check a short excerpt before committing to a full song.
 
-- Opening export pauses the show or cancels a pending countdown. Resume manually after completion or cancellation. 快速合成 is the default and runs as fast as the device allows. Both modes retain every output frame. The progress display includes fps, speed relative to playback and remaining time. Saving reports the total elapsed time. 精确逐帧 advances the spring and word animations on a stepped timeline, with extra simulation steps at lower output rates. Both run the same AMLL stage as playback. The renderer waits for each requested frame, so slower devices may take longer than playback.
-- Windows uses Electron offscreen rendering, WebCodecs and Mediabunny. Compatible drivers can share GPU textures. Use 兼容模式 if texture sharing causes problems. Choose where to save the result.
+- Opening export pauses the show or cancels a pending countdown. Resume manually after completion or cancellation. All exports use precise frame stepping, with extra simulation steps at lower frame rates. The renderer waits for every frame, so slower devices may take longer than playback.
+- Windows uses Electron offscreen rendering, WebCodecs and Mediabunny. Compatible drivers can share GPU textures. Use 高级 → 兼容模式 if texture sharing causes problems. Choose where to save the result.
 - Android uses an app-owned virtual display, OpenGL ES, MediaCodec and MediaMuxer. The app does not record your screen. Stay in the foreground and leave space for temporary files. Look in Movies/Stage Lyrics for the result.
 - iOS uses WebKit and AVFoundation for H.264 MP4 export with optional AAC audio. Find the result in Files → On My iPhone or On My iPad → Stage Lyrics. Keep the app in the foreground.
 - H.264/AAC MP4 and VP8 or VP9/Opus WebM availability depends on your device. 4K and 60 fps are device-dependent. The Linux Electron software path has been tested with real outputs including a short 4K sample. The APK passes signature verification. Windows GPU sharing, Android and iOS device playback and encoding still require hardware testing.

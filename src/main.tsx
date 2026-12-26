@@ -1,5 +1,6 @@
 import { renderTrack } from "./export/encode";
-import { identify, automatic, autoLookup, incomplete } from "./matching";
+import { identify, protect } from "./matching";
+import { useMatches } from "./useMatches";
 import { library, materialize, switchTrack, unloaded } from "./vault";
 import { initScale } from "./preferences";
 import { channel as stageChannel, type StageChannel } from "./channel";
@@ -22,7 +23,6 @@ import {
   useLayoutEffect,
 } from "react";
 import {
-  initial,
   defaults,
   dispose,
   release,
@@ -62,11 +62,23 @@ function App({ start }: { start: Show }) {
   const [note, notify] = useState(library.warning),
     [busy, processing] = useState(false),
     [dirty, mark] = useState(false);
-  const [aspect, ratio] = useState(innerWidth / innerHeight);
   const [, paint] = useReducer((n) => n + 1, 0);
+  const [draft, preview] = useState<Partial<Settings>>({});
   const current = show.tracks.findIndex((t) => t.id === show.selected);
   const track = show.tracks[current],
-    s = { ...show.defaults, ...track.options };
+    s = { ...show.defaults, ...track.options, ...draft };
+  type Step = {
+    id: string;
+    before: Partial<Settings>;
+    after: Partial<Settings>;
+  };
+  const history = useRef<Step[]>([]);
+  const future = useRef<Step[]>([]);
+  useLayoutEffect(() => {
+    preview({});
+    history.current = [];
+    future.current = [];
+  }, [show.uid, track.id]);
   const first = useRef(!library.restored);
   const [storage, status] = useState(library.warning || "");
   const saved = useRef<Show | undefined>(undefined);
@@ -147,16 +159,11 @@ function App({ start }: { start: Show }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   useEffect(() => {
-    const w = popup ?? window;
-    const resize = () => ratio(w.innerWidth / Math.max(1, w.innerHeight));
     const end = () => detach(null);
     const parentExit = () => popup?.close();
-    resize();
-    w.addEventListener("resize", resize);
     popup?.addEventListener("pagehide", end);
     window.addEventListener("pagehide", parentExit);
     return () => {
-      w.removeEventListener("resize", resize);
       popup?.removeEventListener("pagehide", end);
       window.removeEventListener("pagehide", parentExit);
     };
@@ -188,10 +195,12 @@ function App({ start }: { start: Show }) {
         },
       });
     const send = () => {
+      const t = latest.current.tracks.find((v) => v.id === track.id) ?? track;
+      const config = { ...latest.current.defaults, ...t.options };
       display.postMessage({
         job: {
-          s,
-          track: renderTrack(track, s),
+          s: config,
+          track: renderTrack(t, config),
           duration: deck.duration,
         },
       });
@@ -207,7 +216,24 @@ function App({ start }: { start: Show }) {
       clearInterval(timer);
       window.removeEventListener("stage-disconnected", disconnect);
     };
-  }, [display, track, black, show]);
+  }, [
+    display,
+    track.id,
+    track.media,
+    track.cues,
+    s.backdrop,
+    s.showCover,
+    deck.duration,
+    black,
+  ]);
+  useEffect(() => {
+    if (display)
+      display.postMessage({
+        settings: s,
+        title: track.title,
+        artist: track.artist,
+      });
+  }, [display, show, draft]);
   function dual() {
     if (mobile) {
       if (display) {
@@ -261,11 +287,42 @@ function App({ start }: { start: Show }) {
     });
   }
   function tune(p: Partial<Settings>) {
-    patch({ options: { ...track.options, ...p } });
+    preview({});
+    const keys = (Object.keys(p) as (keyof Settings)[]).filter(
+      (k) => (track.options[k] ?? show.defaults[k]) !== p[k],
+    );
+    if (!keys.length) return;
+    const subset = (v: Partial<Settings>) =>
+      Object.fromEntries(keys.map((k) => [k, v[k]]));
+    const step: Step = {
+      id: track.id,
+      before: subset(track.options),
+      after: subset(p),
+    };
+    history.current = [...history.current.slice(-39), step];
+    future.current = [];
+    patch({ options: { ...track.options, ...step.after } });
   }
+  function replay(forward = false) {
+    const step = (forward ? future : history).current.pop();
+    if (!step || step.id !== track.id) return;
+    (forward ? history : future).current.push(step);
+    const options = {
+      ...track.options,
+      ...(forward ? step.after : step.before),
+    };
+    // If a field used to inherit its value, restore inheritance on undo.
+    for (const k of Object.keys(options) as (keyof Settings)[])
+      if (options[k] === undefined) delete options[k];
+    preview({});
+    patch({ options });
+  }
+  const undo = () => replay(),
+    redo = () => replay(true);
   function select(i: number) {
     if (locked || busy || i < 0 || i >= show.tracks.length || i === current)
       return;
+    match.cancel();
     notify("");
     if (!library.available) {
       set({ ...show, selected: show.tracks[i].id });
@@ -286,8 +343,12 @@ function App({ start }: { start: Show }) {
     change({ ...show, tracks });
   }
   function add() {
+    match.cancel();
     const t = blank("新曲目 " + (show.tracks.length + 1));
-    change({ ...show, tracks: [...show.tracks, t], selected: t.id });
+    t.options.canvasRatio = s.canvasRatio;
+    const tracks = show.tracks.slice();
+    tracks.splice(current + 1, 0, t);
+    change({ ...show, tracks, selected: t.id });
   }
   function remove() {
     if (
@@ -321,82 +382,14 @@ function App({ start }: { start: Show }) {
       processing(false);
     }
   }
-  const generation = useRef(0);
-  const blocked = useRef(false);
-  blocked.current = busy || locked;
-  // Ignore late replies after switching shows, replacing audio, or manually
-  // editing the queried fields. A lookup never replaces a selected asset.
-  async function supplement(list: Track[], uid = show.uid, manual = false) {
-    if (!autoLookup()) return;
-    const generationId = ++generation.current;
-    let hits = 0;
-    for (const item of list) {
-      if (generation.current !== generationId || !autoLookup()) break;
-      if (!item.media.audio || !incomplete(item)) continue;
-      const result = await automatic(item).catch(() => undefined);
-      if (!result || result === item) continue;
-      const now = latest.current,
-        current = now.tracks.find((t) => t.id === item.id);
-      const unchanged =
-        current &&
-        current.media.audio === item.media.audio &&
-        current.title === item.title &&
-        current.artist === item.artist &&
-        current.album === item.album;
-      if (
-        !autoLookup() ||
-        generationId !== generation.current ||
-        blocked.current ||
-        now.uid !== uid ||
-        !unchanged ||
-        current.media.cover !== item.media.cover ||
-        current.media.lyrics !== item.media.lyrics
-      ) {
-        if (result.media.cover !== item.media.cover)
-          dispose(result.media.cover);
-        continue;
-      }
-      hits++;
-      set((prev) =>
-        prev.uid !== uid
-          ? prev
-          : {
-              ...prev,
-              tracks: prev.tracks.map((t) =>
-                t !== current
-                  ? t
-                  : {
-                      ...t,
-                      album: result.album,
-                      artist: result.artist,
-                      source: result.source,
-                      paths: {
-                        ...t.paths,
-                        ...(result.paths.cover
-                          ? { cover: result.paths.cover }
-                          : {}),
-                        ...(result.paths.lyrics
-                          ? { lyrics: result.paths.lyrics }
-                          : {}),
-                      },
-                      media: {
-                        ...t.media,
-                        ...(result.media.cover
-                          ? { cover: result.media.cover }
-                          : {}),
-                        ...(result.media.lyrics
-                          ? { lyrics: result.media.lyrics }
-                          : {}),
-                      },
-                    },
-              ),
-            },
-      );
-      mark(true);
-    }
-    if (manual && generationId === generation.current)
-      notify("已补全 " + hits + " 首 · 多个版本请手动核对");
-  }
+  const match = useMatches(
+    track,
+    latest,
+    set,
+    mark,
+    () => busy || locked || deck.exporting,
+    notify,
+  );
   async function attach(k: Kind, file: File) {
     await operation(async () => {
       if (!accepts(k, file.name)) throw Error("文件扩展名不受支持");
@@ -415,10 +408,18 @@ function App({ start }: { start: Show }) {
           [k]: (track.folder ? track.folder + "/" : "") + file.name,
         },
         ...(k === "lyrics" ? { source: "本地歌词" } : {}),
+        ...(k === "cover" || k === "lyrics"
+          ? { matched: protect(track, k) }
+          : {}),
       };
       const loaded = k === "audio" ? await identify(next) : next;
       patch(loaded);
-      if (k === "audio") void supplement([loaded]);
+      if (k === "audio") {
+        const duration = loaded.matched?.duration;
+        if (duration && m.duration && Math.abs(duration - m.duration) > 2)
+          notify("请核对版本");
+        void match.run([loaded]);
+      }
       notify("已载入 " + file.name);
     });
   }
@@ -462,7 +463,7 @@ function App({ start }: { start: Show }) {
       uid: crypto.randomUUID(),
     };
     set(imported);
-    void supplement(imported.tracks, imported.uid);
+    void match.run(imported.tracks, imported.uid);
     mark(false);
     notify("已载入 " + next.tracks.length + " 首歌曲");
   }
@@ -569,12 +570,14 @@ function App({ start }: { start: Show }) {
     notify("已导出配置 · 素材文件需随清单一起保存");
   }
   function action(name: string) {
+    history.current = [];
+    future.current = [];
     if (name === "default") {
-      const { offset, credits, ...rest } = track.options;
+      const { offset, credits, canvasRatio, layouts, ...rest } = track.options;
       change({ ...show, defaults: { ...show.defaults, ...rest } });
       notify("已设为全局默认，保留各曲单独设置");
     }
-    if (name === "reset") patch({ options: {} });
+    if (name === "reset") patch({ options: { canvasRatio: s.canvasRatio } });
     if (name === "factory")
       change({
         ...show,
@@ -586,15 +589,23 @@ function App({ start }: { start: Show }) {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]") || e.defaultPrevented) return;
       if (
-        document.querySelector("dialog[open]") ||
-        e.repeat ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        e.defaultPrevented
-      )
+        admin &&
+        !locked &&
+        !busy &&
+        !e.altKey &&
+        (e.ctrlKey || e.metaKey) &&
+        (e.code === "KeyZ" || e.code === "KeyY") &&
+        !(e.target as HTMLElement).matches?.(
+          "input:not([type=range]),textarea,[contenteditable]",
+        )
+      ) {
+        e.preventDefault();
+        if (!Object.keys(draft).length) replay(e.code === "KeyY" || e.shiftKey);
         return;
+      }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const field = e.target as HTMLElement;
       if (
         field.matches?.(
@@ -666,7 +677,6 @@ function App({ start }: { start: Show }) {
             lock,
             black,
             blackout,
-            aspect,
             dirty,
             busy,
             select,
@@ -674,10 +684,14 @@ function App({ start }: { start: Show }) {
             add,
             remove,
             tune,
+            preview,
+            undo,
+            canUndo: history.current.length > 0,
+            redo: future.current.length ? redo : undefined,
             patch,
             attach,
             addMedia,
-            batch: () => void supplement(show.tracks, show.uid, true),
+            match,
             action,
             folder,
             importList,

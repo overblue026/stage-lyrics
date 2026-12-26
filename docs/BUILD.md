@@ -40,7 +40,7 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-舞台测试覆盖离线播放、10 秒起播、暂停续播、双窗口、曲目和素材文件夹。导出测试由 Playwright 操作 Electron，替换系统文件选择对话框，实际生成并解码 MP4 与 WebM。默认使用无声测试音轨。设置 `STAGE_DIAGNOSTIC_WAV` 提供本地 4 秒测试文件时，还会检查位于 1.5 到 1.72 秒的脉冲是否正确截取，片尾是否保持静音。测试不需要歌曲。
+控制台测试覆盖滑杆连续拖动、逐次撤销、透视字号、画幅继承、暂停校时与歌名补全。舞台测试覆盖离线播放、10 秒起播、暂停续播、双窗口、曲目和素材文件夹。导出测试由 Playwright 操作 Electron，替换系统文件选择对话框，实际生成并解码 MP4 与 WebM。默认使用无声测试音轨。设置 `STAGE_DIAGNOSTIC_WAV` 提供本地 4 秒测试文件时，还会检查位于 1.5 到 1.72 秒的脉冲是否正确截取，片尾是否保持静音。测试不需要歌曲。
 
 ```sh
 STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
@@ -50,7 +50,7 @@ STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
 
 ## 上机复核
 
-1. 在 Windows 分别检查默认与兼容模式，打开独立舞台，拖至扩展屏全屏。每个画幅播放数秒，检查左侧引入圆点、歌词延音及小字和声。
+1. 在 Windows 分别检查默认与兼容模式，点「副屏」，拖至扩展屏全屏。每个画幅播放数秒，检查左侧引入圆点、歌词延音及小字和声。
 2. 安卓开启飞行模式，测试长按、系统目录授权、横竖屏切换和双指缩放。接上支持独立显示的外屏，检查主副屏同步及断开恢复。
 3. 用同一个项目分别导出短片和整首，核对文件大小、色彩、首尾音画、循环视频、取消清理和存储不足时的提示。安卓视频保存在 `Movies/Stage Lyrics`。实际可选规格还取决于编码器、显存、散热和空间。
 
@@ -58,11 +58,11 @@ STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
 
 同时构建 Windows 和 Android 客户端后，运行 `python3 scripts/verify.py`（Python 3.11+）检查归档完整性、Windows x64 可执行文件头、APK 内的类、两个客户端所含的舞台资源与许可是否匹配。输出是两个发行包的 SHA-256 值。手机界面测试使用 Chromium 竖屏视口和模拟的编码能力响应，设备验证仍需以上真机步骤。
 
-## 2.1 导出验证与故障定位
+## 2.1.1 导出验证与故障定位
 
-[查看首版导出实测和限制](PERFORMANCE.md)。使用 `PIXELS_ONLY=1 npm run test:compare` 可以只跑整幅像素对照，同样需要指定 `STAGE_BASE`。
+[查看导出验证和限制](PERFORMANCE.md)。使用 `PIXELS_ONLY=1 npm run test:compare` 可以只跑整幅像素对照，同样需要指定 `STAGE_BASE`。
 
-先构建 2.1 和基准版本 `93b4115`。比较时使用相同的操作系统、字体、资源、编码器、缩放和显示环境。应用无需开启诊断即可导出。
+先构建 2.1.1 和基准版本 `414b9dc`。比较时使用相同的操作系统、字体、资源、编码器、缩放和显示环境。应用无需开启诊断即可导出。
 
 ```sh
 npm run test:library
@@ -73,5 +73,5 @@ SCENES=flow FPS=24 HEIGHTS=480 CLIP=132 RUNS=1 npm run test:bench
 
 - 曲库测试用本机生成的测试音视频和模拟曲库响应，覆盖曲单恢复、自动暂停、素材去重、混排与淡化、APNG 和 WebP 定位、匹配隐私。需要支持 libwebp_anim 和 VP9 的 FFmpeg。
 - 对照测试使用相同的逐帧时钟，在原始画面进入编码器前核对输出顺序、活动行、遮罩、流体像素以及一段完整画面的截图。固定浏览器原生动画的壁钟速率，在每次采样后等到布局和绘制完成，再发送下一帧。自带压力素材覆盖快速换行、延音、和声、间奏和无 Worker 的路径。
-- 性能测试默认使用 0.2 秒短片，先预热一次，再测试三次取中位数。短片包含创建窗口等固定成本。可设置 `CLIP`（秒）、`FPS`、`HEIGHTS`、`SCENES=flow,image,solid,video`、`PRECISE=1` 和 `RUNS`。比较基准版本时在该工作树运行同一份 `test/bench.mjs`。测试日志的 ms 从点击到显示成功，peak 是每 200 毫秒采样的最大单进程工作集，单位 KiB。仅在单组测试中使用 `BENCH_SAVE` 指定全新文件路径保存成片。
+- 性能测试默认使用 0.2 秒短片，先预热一次，再测试三次取中位数。短片包含创建窗口等固定成本。可设置 `CLIP`（秒）、`FPS`、`HEIGHTS`、`SCENES=flow,image,solid,video` 和 `RUNS`。比较基准版本时在该工作树运行同一份 `test/bench.mjs`。测试日志的 ms 从点击到显示成功，peak 是每 200 毫秒采样的最大单进程工作集，单位 KiB。仅在单组测试中使用 `BENCH_SAVE` 指定全新文件路径保存成片。
 - 在控制台页面将 `localStorage["stage21.diagnostics"]` 设为 `"true"` 可查看下一次成功导出的 `window.__stageStats`。设回 `"false"` 关闭。应用总时间从选定输出位置至保存完成。阶段计时包含准备、舞台初始化、背景阻塞、动画计算、画面获取与编码等待，以及最终保存。预热计入初始化，Worker 时间与渲染重叠，画面获取和编码等待取逐帧总时间扣除动画和背景的差值。该值还包括进程通信和调度。

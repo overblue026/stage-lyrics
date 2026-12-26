@@ -1,3 +1,4 @@
+import { Range } from "./Range";
 import { useState } from "react";
 import {
   ArrowDown,
@@ -105,7 +106,7 @@ export function Sequence({ track, patch, notify, deck, addMedia }: Props) {
       <>
         <label className="upload">
           {replace ? <Replace /> : <Plus />}
-          {replace ? "替换此段" : "添加图片、动图或视频"}
+          {replace ? "替换此段" : "添加素材"}
           <input
             type="file"
             multiple={!replace}
@@ -129,7 +130,7 @@ export function Sequence({ track, patch, notify, deck, addMedia }: Props) {
   return (
     <div className="sequence">
       {picker()}
-      <p>每段默认 8 秒，切换后用 1 秒淡入。点击片段可定位预览，拖动可排序。</p>
+
       <div className="cueList">
         {list.map((c, i) => (
           <button
@@ -189,7 +190,7 @@ export function Sequence({ track, patch, notify, deck, addMedia }: Props) {
             <>
               {input("切换时刻（秒）", total(index), 0, 86400, at)}
               <button className="wide" onClick={() => at(deck.now())}>
-                设为当前播放时刻
+                设为当前
                 <SkipForward />
               </button>
             </>
@@ -209,17 +210,17 @@ export function Sequence({ track, patch, notify, deck, addMedia }: Props) {
             </select>
           </label>
           {(["zoom", "x", "y", "opacity"] as const).map((k, i) => (
-            <label className="setting slider" key={k}>
-              {["缩放", "水平位置", "垂直位置", "不透明度"][i]}
-              <input
-                type="range"
-                min={i ? 0 : 100}
-                max={i ? 100 : 300}
-                value={current[k]}
-                onChange={(e) => edit({ [k]: e.target.valueAsNumber })}
-              />
-              <output>{current[k]}%</output>
-            </label>
+            <Range
+              key={k}
+              label={["缩放", "水平位置", "垂直位置", "不透明度"][i]}
+              min={i ? 0 : 100}
+              max={i ? 100 : 300}
+              step={1}
+              value={current[k]}
+              unit="%"
+              commit={(v) => edit({ [k]: v })}
+              preview={(v) => edit({ [k]: v })}
+            />
           ))}
           {picker(current.id)}
         </>

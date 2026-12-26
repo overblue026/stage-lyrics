@@ -64,7 +64,6 @@ try {
         .waitFor();
     }
     await click("导出视频");
-    await click(e.PRECISE ? "精确逐帧" : "快速合成");
     await modal.getByLabel("起点（秒）").fill(clip >= 100 ? "0" : "79");
     await modal
       .getByLabel("终点（秒）")

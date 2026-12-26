@@ -27,7 +27,11 @@ export function Preview({
   const [scale, set] = useState(1);
   const cursor = useRef(sec);
   deck.duration = duration;
-  if (Math.abs(sec - cursor.current) > 0.4 || sec < cursor.current)
+  if (
+    (!play && sec !== cursor.current) ||
+    Math.abs(sec - cursor.current) > 0.4 ||
+    sec < cursor.current
+  )
     deck.seekId++;
   cursor.current = sec;
   deck.now = () => Math.min(cursor.current, end);

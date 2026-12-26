@@ -1,3 +1,4 @@
+import { aspect, legacyKey, sceneKey, validRatio } from "./aspect";
 import { stageLayout } from "./layout";
 import { clamp, type Settings } from "./library";
 
@@ -10,7 +11,18 @@ export type Scene = {
   verse: Quad;
   safe: [number, number, number, number];
 };
-export const keyFor = (ratio: number) => String(Math.round(ratio * 100));
+export function sceneFor(book: Record<string, Scene>, ratio: string) {
+  return book[sceneKey(ratio)] ?? book[legacyKey(aspect(ratio))];
+}
+export function ratioPatch(s: Settings, canvasRatio: string) {
+  const book = layouts(s.layouts);
+  const previous = sceneFor(book, s.canvasRatio);
+  if (previous && !sceneFor(book, canvasRatio)) {
+    book[sceneKey(canvasRatio)] = previous;
+    return { canvasRatio, layouts: JSON.stringify(book) };
+  }
+  return { canvasRatio };
+}
 export function layouts(value: string): Record<string, Scene> {
   try {
     const data = JSON.parse(value);
@@ -21,7 +33,7 @@ export function layouts(value: string): Record<string, Scene> {
           p.length === 2 &&
           p.every((n: number) => Number.isFinite(n) && n >= 0 && n <= 1);
         return (
-          /^\d+$/.test(key) &&
+          (/^\d+$/.test(key) || validRatio(key)) &&
           Array.isArray(v.safe) &&
           v.safe.length === 4 &&
           v.safe.every(
@@ -108,7 +120,7 @@ export function initialScene(s: Settings, ratio: number): Scene {
   };
 }
 // Exact homography: four source corners to four projected normalized points.
-export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
+function projection(q: Quad, w: number, h: number) {
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = mapQ(q, ([x, y]) => [
     x * w,
     y * h,
@@ -120,7 +132,7 @@ export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
     e = y3 - y2,
     f = y0 - y1 + y2 - y3;
   const det = a * e - b * d;
-  if (Math.abs(det) < 1e-7 || !sw || !sh) return {};
+  if (Math.abs(det) < 1e-7) return;
   const u = (c * e - b * f) / det,
     v = (a * f - c * d) / det;
   // Express the same homography at its projected center. WebKit software
@@ -130,20 +142,39 @@ export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
   const cx = (x1 * (1 + u) + x3 * (1 + v)) / (2 * k);
   const cy = (y1 * (1 + u) + y3 * (1 + v)) / (2 * k);
   return {
+    cx,
+    cy,
+    xx: (x1 - x0 + u * (x1 - cx)) / k,
+    xy: (y1 - y0 + u * (y1 - cy)) / k,
+    yx: (x3 - x0 + v * (x3 - cx)) / k,
+    yy: (y3 - y0 + v * (y3 - cy)) / k,
+    px: u / k,
+    py: v / k,
+  };
+}
+
+function projectedStyle(
+  p: ReturnType<typeof projection>,
+  sw: number,
+  sh: number,
+) {
+  if (!p || !sw || !sh) return {};
+  const { cx, cy } = p;
+  return {
     left: cx - sw / 2,
     top: cy - sh / 2,
     transformOrigin: sw / 2 + "px " + sh / 2 + "px",
     transform:
       "matrix3d(" +
       [
-        (x1 - x0 + u * (x1 - cx)) / (sw * k),
-        (y1 - y0 + u * (y1 - cy)) / (sw * k),
+        p.xx / sw,
+        p.xy / sw,
         0,
-        u / (sw * k),
-        (x3 - x0 + v * (x3 - cx)) / (sh * k),
-        (y3 - y0 + v * (y3 - cy)) / (sh * k),
+        p.px / sw,
+        p.yx / sh,
+        p.yy / sh,
         0,
-        v / (sh * k),
+        p.py / sh,
         0,
         0,
         1,
@@ -155,6 +186,30 @@ export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
       ].join(",") +
       ")",
   };
+}
+
+export function warp(q: Quad, w: number, h: number, sw: number, sh: number) {
+  return projectedStyle(projection(q, w, h), sw, sh);
+}
+
+// Give the text engine a plane measured in pixels at the projected center.
+// Its two axes have unit magnification there. Changing just one edge now
+// reflows the text instead of squeezing its glyphs. The homography alone
+// supplies local near/far scaling, including for highlights and backing lines.
+export function lyricPlane(
+  q: Quad,
+  w: number,
+  h: number,
+  baseW: number,
+  baseH: number,
+) {
+  const p = projection(q, w, h);
+  const extent = (n: number) =>
+    clamp(Math.round(n * 64) / 64, 1, Math.hypot(w, h) * 2);
+  const width = p ? extent(Math.hypot(p.xx, p.xy)) : baseW;
+  const height = p ? extent(Math.hypot(p.yx, p.yy)) : baseH;
+  const scale = Math.sqrt((width / baseW) * (height / baseH));
+  return { width, height, scale, transform: projectedStyle(p, width, height) };
 }
 
 export const neutral = {

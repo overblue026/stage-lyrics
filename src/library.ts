@@ -1,3 +1,4 @@
+import { defaultShape, inferRatio, validRatio } from "./aspect";
 import {
   parseTTML,
   parseLrcLike,
@@ -19,6 +20,7 @@ export const defaults = {
   enlarge: 185,
   contrast: 34,
   layouts: "",
+  canvasRatio: defaultShape,
   position: "right",
   width: 58,
   coverSize: 100,
@@ -141,7 +143,14 @@ export type Asset = {
   duration?: number;
   thumb?: string;
 };
+export type MatchField = "artist" | "album" | "lyrics" | "cover";
+export type Attribution = {
+  title: string;
+  fields: MatchField[];
+  duration?: number;
+};
 export type Config = {
+  matched?: Attribution;
   cues?: Cue[];
   source?: string;
   id: string;
@@ -250,7 +259,10 @@ export function describe(show: Show): List {
     version: 1,
     selected: show.selected,
     defaults: show.defaults,
-    tracks: show.tracks.map(({ media, ...c }) => c),
+    tracks: show.tracks.map(({ media, ...c }) => ({
+      ...c,
+      options: { canvasRatio: show.defaults.canvasRatio, ...c.options },
+    })),
   };
 }
 export function json(show: Show) {
@@ -372,6 +384,7 @@ function settings(data: Partial<Settings> = {}): Partial<Settings> {
     const v = data?.[key],
       range = limits[key];
     if (typeof v !== typeof defaults[key]) continue;
+    if (key === "canvasRatio" && !validRatio(v)) continue;
     if (
       ["solid", "barColor", "color"].includes(key) &&
       !/^#[a-f0-9]{6}$/i.test(String(v))
@@ -407,8 +420,27 @@ export function decode(s: string): List {
       artist: String(t.artist ?? ""),
       album: String(t.album ?? ""),
       folder: validPath(t.folder) ? t.folder : "",
-      options: settings(t.options),
+      options: {
+        ...settings(t.options),
+        canvasRatio: validRatio(t.options?.canvasRatio)
+          ? t.options.canvasRatio
+          : inferRatio(t.options?.layouts || x.defaults?.layouts),
+      },
       cues: cues.length ? cues : undefined,
+      matched:
+        t.matched &&
+        typeof t.matched.title === "string" &&
+        Array.isArray(t.matched.fields)
+          ? {
+              title: t.matched.title,
+              fields: t.matched.fields.filter((k) =>
+                ["artist", "album", "cover", "lyrics"].includes(k),
+              ),
+              duration: Number.isFinite(t.matched.duration)
+                ? t.matched.duration
+                : undefined,
+            }
+          : undefined,
       source: typeof t.source === "string" ? t.source : undefined,
       paths,
     };

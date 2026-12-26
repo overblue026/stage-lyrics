@@ -87,6 +87,7 @@ try {
   await p.keyboard.press("s");
   await p.getByTitle("添加歌曲").click();
   await p.locator("input[accept*='.mp3']").setInputFiles(audio);
+  await p.locator(".lyricInfo summary").click();
   await p.getByText("2 行", { exact: true }).waitFor();
   await p.locator(".art img").waitFor();
   assert.equal(await p.getByLabel("歌曲名称").inputValue(), "River");
@@ -106,11 +107,12 @@ try {
         !/file:|wav|base64|stage-fixture/.test(a.url),
     ),
   );
-  await p.getByRole("button", { name: "联网查找歌词与专辑" }).click();
+  await p.getByRole("button", { name: "换版" }).click();
   const m = p.locator(".matches");
   await m.getByRole("button", { name: "预览" }).click();
   await m.getByText("First cue / Second cue").waitFor();
   await m.getByLabel("关闭匹配").click();
+  await p.getByText("匹配设置", { exact: true }).click();
   await p.getByLabel("导入后自动联网补全").uncheck();
   const before = clicks.length;
   await p.getByLabel("歌手", { exact: true }).fill("Manual");

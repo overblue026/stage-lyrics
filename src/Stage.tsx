@@ -1,10 +1,13 @@
+import { aspect } from "./aspect";
+import { lyricTime } from "./lyricTime";
 import {
   appearance,
   layouts,
   warp,
+  lyricPlane,
   albumAspect,
   fit,
-  keyFor,
+  sceneFor,
 } from "./geometry";
 import { controlled, subscribeFrame, liveFrames } from "./frames";
 import { stageLayout } from "./layout";
@@ -94,14 +97,6 @@ function Lyrics({
     const root = host.current!;
     const p = new LyricPlayer();
     player.current = p;
-    Object.assign(p, {
-      motion: {
-        sustain: s.sustain,
-        glow: s.glow,
-        lift: s.lift,
-        enlarge: s.enlarge,
-      },
-    });
     if (controlled()) p.setEnableAutoSeekDetection(false);
     root.appendChild(p.getElement());
     p.setAlignAnchor("center");
@@ -115,9 +110,13 @@ function Lyrics({
       lastTime = -1,
       prevOffset = 0;
     const frame = (now: number) => {
-      const time = Math.max(0, deck.now() * 1000 + offset.current);
-      const jump = seek !== deck.seekId || prevOffset !== offset.current;
-      const run = deck.phase === "playing";
+      const signed = lyricTime(deck.now(), offset.current);
+      const time = Math.max(0, signed);
+      const run = deck.phase === "playing" && signed >= 0;
+      const jump =
+        seek !== deck.seekId ||
+        prevOffset !== offset.current ||
+        (playing === false && run);
       if (run !== playing) {
         if (run) p.resume();
         else p.pause();
@@ -137,11 +136,19 @@ function Lyrics({
       root.replaceChildren();
       player.current = null;
     };
-  }, [deck, s.sustain, s.glow, s.lift, s.enlarge]);
+  }, [deck]);
   useLayoutEffect(() => {
     const p = player.current!;
-    p.setLyricLines(data, Math.max(0, deck.now() * 1000 + offset.current));
-    p.setCurrentTime(Math.max(0, deck.now() * 1000 + offset.current), true);
+    Object.assign(p, {
+      motion: {
+        sustain: s.sustain,
+        glow: s.glow,
+        lift: s.lift,
+        enlarge: s.enlarge,
+      },
+    });
+    p.setLyricLines(data, Math.max(0, lyricTime(deck.now(), offset.current)));
+    p.setCurrentTime(Math.max(0, lyricTime(deck.now(), offset.current)), true);
   }, [data, deck, s.sustain, s.glow, s.lift, s.enlarge]);
   useLayoutEffect(() => {
     const p = player.current!,
@@ -266,10 +273,17 @@ export function Stage({
   onError,
   onStudio,
 }: Props) {
-  const el = useRef<HTMLDivElement>(null);
-  const [{ w, h }, set] = useState({ w: innerWidth, h: innerHeight });
+  const [bounds, set] = useState({ w: innerWidth, h: innerHeight });
+  // A single CSS coordinate system keeps AMLL line breaking, safe bounds and
+  // perspective identical. Only the viewport scale varies between outputs.
+  const ratio = aspect(s.canvasRatio);
+  const h = Math.min(1080 / Math.min(1, ratio), 4096, 4096 / ratio),
+    w = h * ratio;
+  const scale = Math.min(bounds.w / w, bounds.h / h);
+  const viewport = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const root = el.current!;
+    const root = viewport.current!;
+    set({ w: root.clientWidth, h: root.clientHeight });
     const ro = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry.contentRect;
       if (w && h) set({ w, h });
@@ -278,7 +292,7 @@ export function Stage({
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    const root = el.current!;
+    const root = viewport.current!;
     let idle = 0,
       hold = 0,
       x = 0,
@@ -347,8 +361,8 @@ export function Stage({
     creditSize,
   } = stageLayout(w, h, s);
   const scene = useMemo(
-    () => layouts(s.layouts)[keyFor(w / h)],
-    [s.layouts, w, h],
+    () => sceneFor(layouts(s.layouts), s.canvasRatio),
+    [s.layouts, s.canvasRatio],
   );
   const albumLook = appearance(scene, "album");
   const albumTransform = scene
@@ -361,25 +375,38 @@ export function Stage({
       )
     : {};
   const groupH = bar ? h - verseTop - area * 0.035 : lh;
-  const group: CSSProperties = scene
+  const plane = scene
+    ? lyricPlane(fit(scene.verse, scene.safe), w, h, lyricW, groupH)
+    : undefined;
+  const textWidth = plane?.width ?? lyricW;
+  const typeScale = plane?.scale ?? 1;
+  const group: CSSProperties = plane
     ? {
         position: "absolute",
-        width: lyricW,
-        height: groupH,
-        ...warp(fit(scene.verse, scene.safe), w, h, lyricW, groupH),
+        width: textWidth,
+        height: plane.height,
+        ...plane.transform,
         pointerEvents: "none",
         ...appearance(scene, "verse"),
       }
     : { display: "contents" };
   const props = {
-    "--font": font + "px",
+    width: w,
+    height: h,
+    left: "50%",
+    top: "50%",
+    transform: "translate(-50%,-50%) scale(" + scale + ")",
+    ...(scale === 1 && bounds.w === w && bounds.h === h
+      ? { left: 0, top: 0, transform: "none" }
+      : {}),
+    "--font": font * typeScale + "px",
     "--lyric-color": s.color,
     "--lyric-weight": s.weight,
     "--space": s.spacing * 0.004 + "em",
     "--harmony": s.harmonySize / 100,
     "--dim": s.dim / 100,
     "--unlit": s.contrast / 100,
-    "--credit": creditSize + "px",
+    "--credit": creditSize * (full ? 1 : typeScale) + "px",
     "--fade": s.creditFade + "ms",
     fontFamily: family,
   } as CSSProperties;
@@ -387,111 +414,118 @@ export function Stage({
   const credit = s.credits.trim() || "演唱\n" + (track.artist || track.title);
   return (
     <div
-      className={
-        "stage" +
-        (s.centerText ? " centered" : "") +
-        (ended ? " ended" : "") +
-        (portrait ? " portrait" : "")
-      }
-      ref={el}
+      className="stageViewport"
+      ref={viewport}
+      data-ratio={s.canvasRatio}
       onContextMenu={(e) => {
         e.preventDefault();
         onStudio();
       }}
-      style={props}
     >
-      <Backdrop deck={deck} track={track} s={s} onError={onError} />
-      {cover && (
-        <div
-          className="album"
-          style={{
-            width: size,
-            left: portrait ? (w - size) / 2 : left,
-            top: portrait ? h * 0.043 : "50%",
-            transform: portrait ? "none" : "translateY(-50%)",
-            ...albumTransform,
-            ...albumLook,
-            opacity: full ? 0 : albumLook.opacity,
-          }}
-        >
-          <button
-            className="art"
-            tabIndex={-1}
-            aria-label="点击封面播放或暂停"
-            onClick={() => deck.toggle(s.delay)}
-          >
-            {track.media.cover?.animated ? (
-              <TimedMedia
-                deck={deck}
-                media={track.media.cover}
-                onError={onError}
-              />
-            ) : track.media.cover?.url ? (
-              <img
-                draggable="false"
-                alt={track.title}
-                src={track.media.cover.url}
-              />
-            ) : (
-              <Music2 size="34%" />
-            )}
-          </button>
-          <div className="metadata">
-            <h1>{track.title}</h1>
-            <p>{track.artist}</p>
-          </div>
-          {s.bar === "cover" && <Progress deck={deck} s={s} locked={locked} />}
-        </div>
-      )}
-      <div className="lyricGroup" style={group}>
-        <div
-          className="verse"
-          style={{
-            left: scene ? 0 : x,
-            width: lyricW,
-            top: scene ? 0 : verseTop,
-            height: lh,
-          }}
-        >
-          <Lyrics lines={lines} s={s} deck={deck} />
-        </div>
-        {bar && (
+      <div
+        className={
+          "stage" +
+          (s.centerText ? " centered" : "") +
+          (ended ? " ended" : "") +
+          (portrait ? " portrait" : "")
+        }
+        style={props}
+      >
+        <Backdrop deck={deck} track={track} s={s} onError={onError} />
+        {cover && (
           <div
-            className="barRight"
+            className="album"
             style={{
-              left: scene ? 0 : x,
-              width: lyricW,
-              bottom: scene ? 0 : area * 0.046,
-              pointerEvents: "auto",
-              opacity: full ? 0 : 1,
+              width: size,
+              left: portrait ? (w - size) / 2 : left,
+              top: portrait ? h * 0.043 : "50%",
+              transform: portrait ? "none" : "translateY(-50%)",
+              ...albumTransform,
+              ...albumLook,
+              opacity: full ? 0 : albumLook.opacity,
             }}
           >
-            <Progress s={s} deck={deck} locked={locked} />
+            <button
+              className="art"
+              tabIndex={-1}
+              aria-label="点击封面播放或暂停"
+              onClick={() => deck.toggle(s.delay)}
+            >
+              {track.media.cover?.animated ? (
+                <TimedMedia
+                  deck={deck}
+                  media={track.media.cover}
+                  onError={onError}
+                />
+              ) : track.media.cover?.url ? (
+                <img
+                  draggable="false"
+                  alt={track.title}
+                  src={track.media.cover.url}
+                />
+              ) : (
+                <Music2 size="34%" />
+              )}
+            </button>
+            <div className="metadata">
+              <h1>{track.title}</h1>
+              <p>{track.artist}</p>
+            </div>
+            {s.bar === "cover" && (
+              <Progress deck={deck} s={s} locked={locked} />
+            )}
           </div>
         )}
-        {scene && !full && (
+        <div className="lyricGroup" style={group}>
+          <div
+            className="verse"
+            style={{
+              left: scene ? 0 : x,
+              width: textWidth,
+              top: scene ? 0 : verseTop,
+              height: plane ? plane.height * (lh / groupH) : lh,
+            }}
+          >
+            <Lyrics lines={lines} s={s} deck={deck} />
+          </div>
+          {bar && (
+            <div
+              className="barRight"
+              style={{
+                left: scene ? 0 : x,
+                width: textWidth,
+                bottom: scene ? 0 : area * 0.046,
+                pointerEvents: "auto",
+                opacity: full ? 0 : 1,
+              }}
+            >
+              <Progress s={s} deck={deck} locked={locked} />
+            </div>
+          )}
+          {scene && !full && (
+            <div
+              className="credits"
+              style={{ inset: 0, bottom: bar ? "12%" : 0 }}
+            >
+              <Fitted>{credit}</Fitted>
+            </div>
+          )}
+        </div>
+        {(!scene || full) && (
           <div
             className="credits"
-            style={{ inset: 0, bottom: bar ? "12%" : 0 }}
+            style={{
+              left: full ? 0 : x,
+              width: full ? w : lyricW,
+              top: full ? 0 : y,
+              height: full ? h : area * (bar ? 0.9 : 1),
+            }}
           >
             <Fitted>{credit}</Fitted>
           </div>
         )}
+        {black && <div className="blackout" />}
       </div>
-      {(!scene || full) && (
-        <div
-          className="credits"
-          style={{
-            left: full ? 0 : x,
-            width: full ? w : lyricW,
-            top: full ? 0 : y,
-            height: full ? h : area * (bar ? 0.9 : 1),
-          }}
-        >
-          <Fitted>{credit}</Fitted>
-        </div>
-      )}
-      {black && <div className="blackout" />}
     </div>
   );
 }

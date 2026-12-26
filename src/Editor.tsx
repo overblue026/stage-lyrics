@@ -1,3 +1,6 @@
+import { Range } from "./Range";
+import { aspect, sceneKey, legacyKey } from "./aspect";
+import { RatioFields } from "./RatioFields";
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Undo2, Redo2, X, Check, Scan } from "lucide-react";
@@ -9,7 +12,7 @@ import {
   neutral,
   type Effects,
   layouts,
-  keyFor,
+  sceneFor,
   initialScene,
   mapQ,
   fit,
@@ -27,63 +30,117 @@ type Props = {
   s: Settings;
   track: Track;
   deck: Transport;
-  aspect: number;
   tune: (v: Partial<Settings>) => void;
 };
-const choices = [
-  "当前屏幕",
-  "16:9",
-  "9:16",
-  "1:1",
-  "4:3",
-  "3:4",
-  "21:9",
-  "自定义",
-];
 const pct = (x: number) => Math.round(x * 1000) / 10;
 const quiet = () => {};
 export function LayoutButton(p: Props) {
   const [open, set] = useState(false);
   return (
     <>
-      <button className="editCanvas" onClick={() => set(true)}>
+      <button
+        className="editCanvas"
+        aria-label="编辑双区块画布"
+        onClick={() => set(true)}
+      >
         <Scan size={17} />
-        编辑双区块画布
+        编辑画布
       </button>
       {open &&
         createPortal(<Editor {...p} close={() => set(false)} />, document.body)}
     </>
   );
 }
+type Snapshot = {
+  book: ReturnType<typeof layouts>;
+  fontSize: number;
+  shape: string;
+};
+type CanvasHistory = {
+  past: Snapshot[];
+  future: Snapshot[];
+  value: Snapshot;
+  before?: Snapshot;
+};
+
+// Commit at gesture boundaries, never on a timer or a preview render. Keep
+// the redo stack intact if a click or a round trip leaves the canvas unchanged.
+function useCanvasHistory(s: Settings) {
+  const [state, set] = useState<CanvasHistory>(() => ({
+    past: [],
+    future: [],
+    value: { book: layouts(s.layouts), fontSize: s.size, shape: s.canvasRatio },
+  }));
+  const record = (h: CanvasHistory, next: Snapshot): CanvasHistory => {
+    const before = h.before ?? h.value;
+    const compare = (v: Snapshot) =>
+      JSON.stringify(
+        [
+          v.shape,
+          v.fontSize,
+          sceneFor(v.book, v.shape) ?? initialScene(s, aspect(v.shape)),
+        ],
+        (_, n) => (typeof n === "number" ? Math.round(n * 1e8) : n),
+      );
+    // A reset must also clear an explicitly saved (but visually default) layout.
+    const reset =
+      !!sceneFor(before.book, before.shape) && !sceneFor(next.book, next.shape);
+    if (!reset && compare(before) === compare(next))
+      return { ...h, before: undefined, value: before };
+    return { past: [...h.past.slice(-49), before], value: next, future: [] };
+  };
+  const begin = () => set((h) => (h.before ? h : { ...h, before: h.value }));
+  const edit = (next: Snapshot) =>
+    set((h) => (h.before ? { ...h, value: next } : record(h, next)));
+  const finish = () => set((h) => (h.before ? record(h, h.value) : h));
+  const undo = () =>
+    set((h) =>
+      !h.before && h.past.length
+        ? {
+            past: h.past.slice(0, -1),
+            value: h.past.at(-1)!,
+            future: [...h.future, h.value],
+          }
+        : h,
+    );
+  const redo = () =>
+    set((h) =>
+      !h.before && h.future.length
+        ? {
+            future: h.future.slice(0, -1),
+            value: h.future.at(-1)!,
+            past: [...h.past, h.value],
+          }
+        : h,
+    );
+  return { ...state, begin, edit, finish, undo, redo };
+}
+
 function Editor({
   s,
   track,
   deck,
   tune,
-  aspect,
   close,
 }: Props & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null),
     screen = useRef<HTMLDivElement>(null);
-  const [shape, select] = useState(choices[0]),
-    [wh, dims] = useState([1920, 1080]);
-  const [a, b] = shape.split(":").map(Number);
-  const ratio =
-    shape === choices[0]
-      ? aspect
-      : shape === "自定义"
-        ? clamp(wh[0] / (wh[1] || 1), 0.1, 10)
-        : a / b;
-  const key = keyFor(ratio);
+  const history = useCanvasHistory(s);
+  const { value, begin, edit, finish, undo, redo } = history;
+  const { book, fontSize, shape } = value;
+  const ratio = aspect(shape),
+    key = sceneKey(shape);
   const [name, pick] = useState<Block>(s.showCover ? "album" : "verse");
-  const [book, set] = useState(() => layouts(s.layouts)),
-    [past, undo] = useState<(typeof book)[]>([]),
-    [future, redo] = useState<(typeof book)[]>([]);
   const [lines, guides] = useState<Point>([-1, -1]);
   const [snap, magnet] = useState(true);
   const [flat, hide] = useState(false);
-  const scene = book[key] ?? initialScene(s, ratio);
-  const draft = { ...s, layouts: JSON.stringify({ ...book, [key]: scene }) };
+  const scene = sceneFor(book, shape) ?? initialScene(s, ratio);
+  const draft = {
+    ...s,
+    size: fontSize,
+    canvasRatio: shape,
+    layouts: JSON.stringify({ ...book, [key]: scene }),
+  };
   const q = scene[name],
     box = bounds(q);
   const look = effects(scene, name);
@@ -109,31 +166,52 @@ function Editor({
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    // The last undo disables its button and may move focus to document.body.
+    // Keep shortcuts available until this modal is closed.
+    const keys = (e: KeyboardEvent) => {
+      if (
+        !el.open ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.altKey ||
+        e.defaultPrevented ||
+        (e.target as HTMLElement).matches?.(
+          "input:not([type=range]),textarea,[contenteditable]",
+        )
+      )
+        return;
+      if (e.code === "KeyZ" || e.code === "KeyY") {
+        e.preventDefault();
+        if (e.code === "KeyY" || e.shiftKey) redo();
+        else undo();
+      }
+    };
+    window.addEventListener("keydown", keys);
     const observer = new ResizeObserver(([entry]) =>
       resize([entry.contentRect.width, entry.contentRect.height]),
     );
     observer.observe(screen.current!.parentElement!);
     return () => {
+      window.removeEventListener("keydown", keys);
       observer.disconnect();
       el.close();
     };
   }, []);
   const W = Math.min(size[0], size[1] * ratio);
   const save = () => {
-    tune({ layouts: JSON.stringify(book) });
+    tune({ size: fontSize, canvasRatio: shape, layouts: JSON.stringify(book) });
     close();
   };
-  const remember = () => {
-    undo([...past.slice(-49), book]);
-    redo([]);
-  };
-  const change = (v: Scene, history = true) => {
+  // Evaluate all slider deltas against the same geometry, even if an
+  // intermediate frame hits a safe edge and is clamped.
+  const adjusting = useRef<((v: number) => void) | null>(null);
+  const change = (v: Scene) => {
     if (!convex(v.album) || !convex(v.verse)) return;
-    if (history) remember();
-    set({
-      ...book,
-      [key]: { ...v, album: fit(v.album, v.safe), verse: fit(v.verse, v.safe) },
-    });
+    const next = {
+      ...v,
+      album: fit(v.album, v.safe),
+      verse: fit(v.verse, v.safe),
+    };
+    edit({ ...value, book: { ...book, [key]: next } });
   };
   const update = (quad: Quad) => change({ ...scene, [name]: quad });
   const pos = (e: PointerEvent): Point => {
@@ -141,30 +219,40 @@ function Editor({
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
   const start = (e: PointerEvent, block: Block, mode: number) => {
-    if (flat) return;
+    if (
+      flat ||
+      e.button !== 0 ||
+      pointers.current.size >= 2 ||
+      adjusting.current
+    )
+      return;
     e.preventDefault();
     e.stopPropagation();
     const pt = pos(e);
     pointers.current.set(e.pointerId, pt);
     screen.current!.setPointerCapture(e.pointerId);
     if (drag.current) {
-      const [x, y] = drag.current.at;
+      const [x, y] = pointers.current.get(drag.current.id)!;
+      drag.current.scene = scene;
+      drag.current.at = [x, y];
       pinch.current = Math.max(0.02, Math.hypot(pt[0] - x, pt[1] - y));
       return;
     }
     pick(block);
-    remember();
+    begin();
     drag.current = { at: pt, scene, block, mode, id: e.pointerId };
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    const last = pointers.current.get(e.pointerId);
+    if (!d || !last) return;
     const pt = pos(e);
+    if (pt[0] === last[0] && pt[1] === last[1]) return;
     pointers.current.set(e.pointerId, pt);
     const original = d.scene[d.block],
       r = bounds(original),
       other = bounds(d.scene[d.block === "album" ? "verse" : "album"]);
-    const [l, t, rr, bt] = scene.safe;
+    const [l, t, rr, bt] = d.scene.safe;
     const hint: Point = [-1, -1];
     const near = (src: number[], axis: 0 | 1, targets: number[]) => {
       let best = 7 / (axis ? W / ratio : W),
@@ -207,6 +295,8 @@ function Editor({
         r.cx + (x - r.cx) * k,
         r.cy + (y - r.cy) * k,
       ]);
+    } else if (Math.hypot(dx * W, (dy * W) / ratio) < 0.5) {
+      next = original;
     } else if (d.mode === -1) {
       dx += near([r.cx + dx, r.x + dx, r.x + r.w + dx], 0, gx);
       dy += near([r.cy + dy, r.y + dy, r.y + r.h + dy], 1, gy);
@@ -223,12 +313,20 @@ function Editor({
       );
     }
     guides(hint);
-    if (convex(next)) change({ ...d.scene, [d.block]: next }, false);
+    if (convex(next)) change({ ...d.scene, [d.block]: next });
   };
-  const end = () => {
-    pointers.current.clear();
-    drag.current = null;
+  const end = (e: PointerEvent) => {
+    if (!drag.current || !pointers.current.has(e.pointerId)) return;
+    if (e.type === "pointerup") move(e);
+    pointers.current.delete(e.pointerId);
     guides([-1, -1]);
+    if (pointers.current.size) {
+      const [id, at] = [...pointers.current][0];
+      drag.current = { ...drag.current, id, at, scene, mode: -1 };
+      return;
+    }
+    drag.current = null;
+    finish();
   };
   const tilt = (v: Quad, h: number, y = 0) => {
     const { x, y: top, w, h: H } = bounds(v);
@@ -266,19 +364,25 @@ function Editor({
     max: number,
     on: (v: number) => void,
   ) => (
-    <label key={title}>
-      {title}
-      <input
-        type="range"
-        aria-label={title}
-        min={min}
-        max={max}
-        step=".1"
-        value={val}
-        onChange={(e) => on(+e.target.value)}
-      />
-      <output>{val}%</output>
-    </label>
+    <Range
+      key={title}
+      label={title}
+      value={val}
+      min={min}
+      max={max}
+      step={title === "字号" ? 1 : 0.1}
+      unit="%"
+      begin={() => {
+        adjusting.current = on;
+        begin();
+      }}
+      preview={(v) => (adjusting.current ?? on)(v)}
+      commit={(v) => (adjusting.current ?? on)(v)}
+      end={() => {
+        adjusting.current = null;
+        finish();
+      }}
+    />
   );
   return (
     <dialog
@@ -295,46 +399,30 @@ function Editor({
           <Scan />
           画布编辑
         </strong>
-        <select
-          aria-label="画布比例"
+        <RatioFields
+          key={shape}
+          label="画布比例"
           value={shape}
-          onChange={(e) => select(e.target.value)}
-        >
-          {choices.map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        {shape === "自定义" &&
-          wh.map((v, i) => (
-            <input
-              type="number"
-              aria-label={i ? "画布高" : "画布宽"}
-              key={i}
-              value={v}
-              onChange={(e) =>
-                dims(wh.map((n, j) => (i === j ? +e.target.value : n)))
-              }
-            />
-          ))}
+          change={(v) => {
+            if (v === shape) return;
+            const next =
+              sceneFor(book, shape) && !sceneFor(book, v)
+                ? { ...book, [sceneKey(v)]: scene }
+                : book;
+            edit({ ...value, shape: v, book: next });
+          }}
+        />
         <button
           title="撤销"
-          disabled={!past.length}
-          onClick={() => {
-            redo([...future, book]);
-            set(past.at(-1)!);
-            undo(past.slice(0, -1));
-          }}
+          disabled={!!history.before || !history.past.length}
+          onClick={undo}
         >
           <Undo2 />
         </button>
         <button
           title="重做"
-          disabled={!future.length}
-          onClick={() => {
-            undo([...past, book]);
-            set(future.at(-1)!);
-            redo(future.slice(0, -1));
-          }}
+          disabled={!!history.before || !history.future.length}
+          onClick={redo}
         >
           <Redo2 />
         </button>
@@ -354,6 +442,7 @@ function Editor({
           style={{ width: W, height: W / ratio }}
           onPointerMove={move}
           onPointerCancel={end}
+          onLostPointerCapture={end}
           onPointerUp={end}
         >
           <Stage
@@ -434,16 +523,20 @@ function Editor({
             歌词
           </button>
         </div>
-        <p>拖动区块移动，拉动四角调整透视。双指可缩放。</p>
+
         <label>
           <input
             type="checkbox"
             checked={snap}
             onChange={(e) => magnet(e.target.checked)}
           />
-          中心及边缘吸附
+          自动吸附
         </label>
-        <h4>位置与大小</h4>
+        <h4>位置尺寸</h4>
+        {name === "verse" &&
+          ctrl("字号", fontSize, 65, 150, (v) => {
+            edit({ ...value, fontSize: v });
+          })}
         {ctrl("水平", pct(box.cx), 0, 100, (v) =>
           update(mapQ(q, ([x, y]) => [x + v / 100 - box.cx, y])),
         )}
@@ -533,13 +626,13 @@ function Editor({
         <button
           className="reset"
           onClick={() => {
-            remember();
             const next = { ...book };
             delete next[key];
-            set(next);
+            delete next[legacyKey(ratio)];
+            edit({ ...value, book: next });
           }}
         >
-          恢复此画幅自适应
+          重置画幅
         </button>
       </aside>
     </dialog>

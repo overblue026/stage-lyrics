@@ -74,13 +74,12 @@ try {
     await p.setViewportSize({ width, height });
     await p.waitForFunction(
       ([w, h]) => {
-        const r = document.querySelector(".verse").getBoundingClientRect();
+        const r = document.querySelector(".stage").getBoundingClientRect();
         return (
-          Math.abs(
-            r.x +
-              r.width -
-              (w + (h > w ? w * 0.8 : Math.min(w * 0.8, h * 1.58))) / 2,
-          ) < 1 && (h > w ? r.y > h * 0.2 : Math.abs(r.y - h * 0.04) < 1)
+          Math.abs(r.width - Math.min(w, (h * 16) / 9)) < 1 &&
+          Math.abs(r.height - (r.width * 9) / 16) < 1 &&
+          Math.abs(r.x + r.width / 2 - w / 2) < 1 &&
+          Math.abs(r.y + r.height / 2 - h / 2) < 1
         );
       },
       [width, height],
@@ -91,14 +90,15 @@ try {
     );
     assert(Math.abs(art.width - bar.width) < 1);
     assert(art.y >= 0 && bar.y < height && verse.x + verse.width <= width);
-    assert(width < height ? bar.y < verse.y : art.x + art.width < verse.x);
+    assert(art.x + art.width < verse.x);
   }
   await p.locator(".art").click();
   await press("s");
   await p.locator(".waiting").waitFor();
   await click("取消倒计时");
   await phase("待机");
-  assert.match(await p.locator(".chips").innerText(), /4 处和声/);
+  await p.locator(".lyricInfo summary").click();
+  assert.match(await p.locator(".lyricInfo").innerText(), /4 处和声/);
   await click("独立舞台");
   const stage = ctx.pages().at(-1);
   await stage.locator(".art").waitFor();
@@ -127,7 +127,8 @@ try {
   assert.equal(await stage.locator("h1").innerText(), "落日来信");
   await click("解锁");
   await click("下一首");
-  assert.match(await p.locator(".chips").innerText(), /2 处和声/);
+  await p.locator(".lyricInfo summary").click();
+  assert.match(await p.locator(".lyricInfo").innerText(), /2 处和声/);
   await seek(95);
   await p.waitForTimeout(580);
   assert.equal(await stage.locator("h1").innerText(), "深蓝电台");
@@ -147,6 +148,7 @@ try {
   assert.equal(center, "center");
   await p.getByLabel("歌词文字居中").uncheck();
   await click("经典");
+  await p.getByText("进度条", { exact: true }).click();
   await p.getByLabel("所在位置").selectOption("lyrics");
   await stage.locator(".barRight").waitFor();
   assert(
@@ -161,12 +163,13 @@ try {
     .locator('[class*="_lyricDuetLine"]')
     .first()
     .waitFor({ state: "detached" });
-  await click("结束");
+  await click("布局");
+  await p.getByText("片尾", { exact: true }).click();
   await p.getByLabel("演唱者信息").fill("演唱\n舞台测试");
-  await click("跳转至结束画面");
+  await click("预览片尾");
   await phase("已结束");
   await stage.locator(".ended .credits").getByText("舞台测试").waitFor();
-  await click("返回开头");
+  await click("回开头");
   await click("上一首");
   await click("曲目");
   console.log(
@@ -181,7 +184,7 @@ try {
       "-i",
       ...args,
     ]);
-  ff("anullsrc=r=48000:cl=stereo","-t","26", tmp + "/test.wav");
+  ff("anullsrc=r=48000:cl=stereo", "-t", "26", tmp + "/test.wav");
   ff(
     "testsrc2=size=160x90:rate=8:duration=1",
     "-c:v",
@@ -231,11 +234,14 @@ try {
   await p.waitForFunction(
     () => document.querySelector("video")?.currentTime > 0,
   );
-  assert(
-    await videoStage.evaluate(() => {
+  // The second window decodes its own muted video asynchronously.
+  await videoStage.waitForFunction(
+    () => {
       const v = document.querySelector("video");
-      return v.muted && v.loop && !v.paused;
-    }),
+      return v?.muted && v.loop && !v.paused && v.currentTime > 0;
+    },
+    undefined,
+    { timeout: 6000 },
   );
   await p.locator(".deskBar input").fill("9900");
   await click("播放");
@@ -252,8 +258,10 @@ try {
       "[00:00.00]伴奏测试\n[00:02.00]第二行\n[00:04.00]第三行",
     ),
   });
+  await p.locator(".lyricInfo summary").click();
   await p.getByText("3 行", { exact: true }).waitFor();
-  await click("其他");
+  await click("更多");
+  await p.getByText("配置", { exact: true }).click();
   const d = p.waitForEvent("download");
   await click("导出配置");
   const result = JSON.parse(readFileSync(await (await d).path(), "utf8"));
@@ -289,6 +297,7 @@ try {
     .setInputFiles(tmp + "/test.wav");
   await page.locator(".deskBar").getByText("0:26", { exact: true }).waitFor();
   await page.getByLabel("歌曲名称").fill("本地演出");
+  await btn("更多", page).click();
   await btn("保存", page).click();
   await page
     .locator(".toast")

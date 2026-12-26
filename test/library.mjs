@@ -64,7 +64,7 @@ const set = (type, files) =>
     .setInputFiles(files);
 const waitSaved = async () => {
   await p.waitForTimeout(800);
-  await p.locator(".collection small").getByText("已自动保存").waitFor();
+  await p.locator('.collection[data-status="已自动保存"]').waitFor();
 };
 const title = () => p.getByLabel("歌曲名称");
 const modal = () => p.locator("dialog.render-modal");
@@ -133,6 +133,7 @@ try {
     await p.getByLabel("专辑", { exact: true }).inputValue(),
     "Test Album",
   );
+  await p.locator(".lyricInfo summary").click();
   await p.getByText("2 行", { exact: true }).waitFor();
   await set(".gif", src + "/art.gif");
   await p.locator(".art canvas").waitFor();
@@ -166,7 +167,7 @@ try {
   await click("导出视频");
   assert.equal(await p.locator(".now strong").innerText(), "待机");
   await click("关闭导出");
-  await click("其他");
+  await click("更多");
   await p.getByLabel("起播延迟").fill("0");
   await click("播放");
   await p.waitForTimeout(300);
@@ -225,14 +226,17 @@ try {
   await title().fill("Edited");
   await waitSaved();
   await click("我的演出");
-  await click("导出完整文件夹");
+  await click("备份演出");
   await p
     .getByText(/已保存至/)
     .first()
     .waitFor();
   const saved = JSON.parse(readFileSync(dest + "/playlist.json", "utf8"));
   assert.equal(saved.version, 1);
-  assert.equal(saved.tracks[2].cues.length, 3);
+  assert.equal(
+    saved.tracks.find((t) => t.id === saved.selected).cues.length,
+    3,
+  );
   assert.equal(
     readdirSync(profile + "/Library").filter((v) => /^[a-f0-9]{64}$/.test(v))
       .length,

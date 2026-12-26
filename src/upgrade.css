@@ -337,3 +337,406 @@
   font-size: 0.9em;
   margin: 6px 0;
 }
+
+/* Use fixed tracks independent of the numeric readout, including negative ms. */
+:is(.studio .settings, .canvasEdit aside) .slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10ch;
+  grid-template-rows: auto auto;
+  gap: 0 10px;
+  margin: 8px 0;
+  align-items: center;
+  padding: 0;
+}
+.slider > span {
+  grid-area: 1 / 1;
+}
+.slider > output {
+  grid-area: 1 / 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94em;
+  color: #ccb9ff;
+  white-space: nowrap;
+}
+:is(.studio .settings, .canvasEdit aside) .slider input[type="range"] {
+  grid-area: 2 / 1 / 3 / -1;
+  margin: 0;
+  width: 100%;
+  height: max(28px, 1.65em);
+  min-width: 0;
+  touch-action: none;
+  accent-color: #c4aaff;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.slider input::-webkit-slider-runnable-track {
+  height: max(5px, 0.28em);
+  border-radius: 1em;
+  background: #51495f;
+}
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  height: max(17px, 1em);
+  width: max(17px, 1em);
+  border-radius: 50%;
+  background: #cfbaff;
+  box-shadow: 0 1px 5px #0005;
+  margin-top: calc((max(5px, 0.28em) - max(17px, 1em)) / 2);
+}
+.slider input:active::-webkit-slider-thumb {
+  background: white;
+}
+.slider input:disabled {
+  opacity: 0.5;
+}
+.offsetInput,
+.nudge,
+.keyHelp div,
+.ratioRow,
+.ratioFields,
+.customRatio,
+.canvasSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.offsetInput {
+  color: var(--muted);
+  font-size: 0.91em;
+}
+.offsetInput input,
+.ratioFields :is(select, input),
+.nudge button {
+  background: #292831;
+  border: 1px solid #ffffff0a;
+  border-radius: 8px;
+  padding: 0.43em;
+  min-width: 0;
+  text-align: center;
+}
+.offsetInput input {
+  width: 36%;
+  font-variant-numeric: tabular-nums;
+}
+.nudge {
+  gap: 5px;
+  margin-top: 10px;
+}
+.nudge button {
+  flex: 1;
+  font-size: 0.81em;
+  padding: 0.6em 0;
+}
+.nudge button:hover {
+  background: #494652;
+}
+.ratioRow {
+  margin: 18px 0;
+}
+.ratioFields {
+  justify-content: end;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-size: 0.93em;
+}
+.ratioFields select {
+  min-width: 6em;
+}
+.customRatio input {
+  width: 5em;
+}
+.customRatio input[aria-invalid="true"] {
+  border-color: #fb9178;
+}
+.keyHelp div {
+  margin-bottom: 10px;
+  color: #cecad8;
+  font-size: 0.9em;
+}
+.keyHelp kbd {
+  font-family: inherit;
+}
+.settings details,
+.render-options details {
+  border-top: 1px solid #ffffff14;
+  margin-top: 16px;
+}
+:is(.settings, .render-options) summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 0 6px;
+  cursor: pointer;
+  list-style: none;
+  color: #ece9f3;
+  font-weight: 600;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+:is(.settings, .render-options) summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid #b4aec2;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: 0 6px 4px;
+}
+:is(.settings, .render-options) details[open] > summary:after {
+  transform: rotate(225deg);
+  margin-bottom: -4px;
+}
+.lyricInfo span,
+.lyricInfo small {
+  color: #a29daf;
+  font-size: 0.85em;
+  margin-right: 9px;
+}
+.settings .lyricInfo {
+  border: none;
+  margin: 0;
+}
+.settings .lyricInfo summary {
+  font-size: 0.88em;
+  padding: 6px 0;
+  color: #bfa6f6;
+}
+.settings .upload span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.settings .upload small {
+  margin: 0;
+  font-size: 0.87em;
+}
+.desktop .studio .headActions button {
+  min-height: 2.35em;
+  min-width: 3.8em;
+  justify-content: center;
+  font-size: calc(13px * var(--ui));
+}
+.studio .transport > button:last-child {
+  width: auto;
+  padding: 0 0.45em;
+  font-size: 0.9em;
+  border-radius: 9px;
+}
+.studio .transport > button:first-child {
+  width: 3.4em;
+}
+.desktop .transport button svg {
+  width: 1.1em !important;
+  height: 1.1em !important;
+}
+.desktop .transport button {
+  min-width: 2em;
+  min-height: 2em;
+}
+.desktop .transport .go {
+  height: max(54px, 2.7em);
+  width: max(54px, 2.7em);
+}
+.studio .inspector nav {
+  padding: 9px 12px;
+  gap: 3px;
+}
+.studio .inspector nav button {
+  font-size: calc(13px * var(--ui, 1));
+  white-space: nowrap;
+  min-height: 2.3em;
+}
+.inspector nav .undoButton {
+  flex: 0 0 2em;
+}
+.studio .inspector fieldset,
+.canvasEdit aside {
+  scrollbar-gutter: stable;
+}
+.desktop .studio .settings {
+  padding-inline: 18px;
+}
+.desktop .studio .toggle input {
+  transform: scale(1.18);
+  margin-right: 5px;
+}
+.studio .monitor .caption {
+  margin-bottom: 12px;
+}
+.studio .now {
+  margin: 15px 0 13px;
+}
+.studio .transport {
+  margin: 4px 0 14px;
+}
+.studio .cue {
+  padding: 12px 16px;
+}
+.desktop .studio main {
+  padding: 18px clamp(15px, 2vw, 38px);
+}
+.desktop .studio .notice {
+  margin-top: 12px;
+}
+.desktop .studio header {
+  min-height: 64px;
+}
+.desktop .studio .caption button {
+  height: 2em;
+  width: 2em;
+}
+.desktop .studio .caption button svg {
+  height: 1.1em;
+  width: 1.1em;
+}
+.desktop .canvasEdit[open] {
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 25vw, 475px);
+  grid-template-rows: max(64px, 3.4em) 1fr;
+}
+.desktop .canvasEdit header :is(button, select),
+.desktop .render-modal button {
+  min-height: 2.1em;
+}
+.canvasSummary {
+  color: #bab4cb;
+  margin-bottom: 14px;
+}
+.canvasSummary strong {
+  color: #e3ddf8;
+}
+@media (min-width: 861px) {
+  .desktop .studio {
+    grid-template-columns: clamp(204px, 19vw, 380px) minmax(0, 1fr) clamp(
+        324px,
+        27vw,
+        540px
+      );
+  }
+  .desktop .studio .songs {
+    overflow: auto;
+  }
+  .desktop .studio .inspector nav button {
+    font-size: clamp(16px, calc(13px * var(--ui)), 1.9vw);
+  }
+  .desktop .studio .settings > .upload {
+    padding: 10px;
+  }
+}
+@media (max-width: 1200px) and (min-width: 861px) {
+  .desktop .studio {
+    grid-template-columns: 180px minmax(0, 1fr) 314px;
+  }
+  .desktop .studio .transport > div {
+    gap: 2px;
+  }
+  .desktop .studio .transport {
+    gap: 0;
+  }
+  .desktop .studio .transport > button:first-child {
+    width: 2em;
+  }
+  .desktop .studio .library {
+    padding-inline: 8px;
+  }
+  .desktop .studio .songs img {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 860px) {
+  .studio .headActions {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+  }
+  .studio .headActions button,
+  .desktop .studio .headActions button {
+    min-width: 0;
+    min-height: 38px;
+    justify-content: center;
+    padding-inline: 2px;
+    font-size: 14px;
+  }
+  .studio header,
+  .desktop .studio header {
+    padding: 9px 14px;
+  }
+  .studio header h2 {
+    font-size: 17px;
+  }
+  .studio .inspector nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 32px;
+    grid-auto-flow: column;
+    grid-auto-columns: 32px;
+  }
+  .studio .transport > div {
+    gap: 5px;
+  }
+  .studio .transport > button:first-child {
+    width: 2.6em;
+  }
+  .studio .inspector nav button {
+    font-size: 15px;
+  }
+  .studio .library {
+    padding-bottom: 0;
+  }
+  .studio .checkButton {
+    padding: 6px;
+    margin: 0;
+  }
+  .studio .songs {
+    gap: 8px;
+  }
+  .studio .inspector {
+    scroll-margin-top: 4px;
+  }
+  .studio .monitor .caption,
+  .studio .cue {
+    font-size: 14px;
+  }
+  .studio .monitor .caption {
+    margin-bottom: 8px;
+  }
+  .canvasEdit .ratioFields {
+    flex-wrap: nowrap;
+  }
+  .canvasEdit .customRatio input {
+    width: 4em;
+  }
+  .studio .settings .slider input[type="range"] {
+    height: 34px;
+  }
+}
+.matchRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.matchRow > span,
+.matchRow > strong {
+  margin-right: auto;
+  font-size: 0.9em;
+  color: #c6b3ff;
+  overflow-wrap: anywhere;
+}
+.matchRow > button {
+  font-size: 0.92em;
+  padding: 0.4em 0.8em;
+  background: #c5acff14;
+  color: #d8c7ff;
+  border-radius: 0.5em;
+  white-space: nowrap;
+}
+.matchRow .warn {
+  color: #e0b573;
+}

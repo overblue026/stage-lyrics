@@ -10,7 +10,6 @@ import {
   FolderOutput,
   FolderOpen,
   HardDrive,
-  Type,
   Image,
 } from "lucide-react";
 import { library } from "./vault";
@@ -30,8 +29,7 @@ export function SizePreference() {
     <>
       <h3>这台电脑</h3>
       <label className="setting">
-        <Type size={16} />
-        界面文字大小
+        界面缩放
         <select
           aria-label="界面文字大小"
           value={size}
@@ -44,7 +42,6 @@ export function SizePreference() {
           ))}
         </select>
       </label>
-      <p>Ctrl + / − 调整文字，Ctrl 0 恢复默认。舞台字号单独设置。</p>
     </>
   );
 }
@@ -91,6 +88,7 @@ export function Shows({
     <>
       <button
         className="collection"
+        data-status={status}
         disabled={disabled}
         onClick={() => {
           edit("");
@@ -102,7 +100,7 @@ export function Shows({
         <Library />
         <span>
           <b>{show.name}</b>
-          <small>{status || "我的演出"}</small>
+          {status.includes("失败") && <small role="alert">{status}</small>}
         </span>
         <span>切换</span>
       </button>
@@ -118,9 +116,6 @@ export function Shows({
           </button>
         </header>
         <div className="panelBody">
-          <p className="hint">
-            各场演出单独保存设置，音频、封面和背景素材共用一份。
-          </p>
           <div className="concert current">
             <Check />
             <div>
@@ -210,7 +205,7 @@ export function Shows({
                 }}
               >
                 <FolderOutput />
-                导出完整文件夹
+                备份演出
               </button>
             </div>
           )}
@@ -227,7 +222,7 @@ export function Shows({
             }}
           >
             <HardDrive />
-            清理未使用的素材
+            清理素材
           </button>
         </div>
       </dialog>
@@ -264,7 +259,7 @@ export function PhotoButton({
       }}
     >
       <Image size={17} />
-      {busy ? "正在导入…" : multiple ? "从照片图库多选" : "从照片图库选择"}
+      {busy ? "导入中" : multiple ? "照片多选" : "照片图库"}
     </button>
   );
 }

@@ -133,6 +133,7 @@ async function run() {
     if (process.env.EXPORT_CHECK)
       await p.screenshot({ path: saveDir + "/editor.jpg", quality: 94 });
     await editor.getByText("应用", { exact: true }).click();
+    await click("更多");
     await click("保存");
     await p
       .getByText(/已保存至/)
@@ -149,7 +150,10 @@ async function run() {
     await p.waitForTimeout(500);
     if (process.env.EXPORT_CHECK)
       await p.screenshot({ path: saveDir + "/export-ui.jpg", quality: 93 });
-    await click("精确逐帧");
+    assert.equal(
+      await modal.locator(".canvasSummary strong").innerText(),
+      "16:9",
+    );
     await label("分辨率").selectOption(process.env.STAGE_HEIGHT || "480");
     await label("帧率").selectOption("60");
     await label("起点（秒）").fill("79");
@@ -225,7 +229,8 @@ async function run() {
       return;
     }
     await label("分辨率").selectOption("1080");
-    await click("快速合成");
+    await click("关闭导出");
+    await click("布局");
     for (const [ratio, res] of [
       ["9:16", "1080 × 1920"],
       ["4:3", "1440 × 1080"],
@@ -233,16 +238,26 @@ async function run() {
       ["21:9", "2520 × 1080"],
       ["1:1", "1080 × 1080"],
     ]) {
-      await click(ratio);
+      await p.getByLabel("画幅", { exact: true }).selectOption(ratio);
+      await click("导出视频");
       assert.equal(
         await label("分辨率").locator("option:checked").innerText(),
         res,
       );
+      await click("关闭导出");
     }
-    await click("自定义");
+    await p.getByLabel("画幅", { exact: true }).selectOption("自定义");
+    await p.getByLabel("画布宽").fill("12");
+    await p.getByLabel("画布高").fill("5");
+    await p.getByLabel("画布高").press("Enter");
+    await click("导出视频");
+    await label("分辨率").selectOption("0");
     await label("宽度").fill("401");
     assert(await btn("开始合成").isDisabled());
     await label("宽度").fill("768");
+    assert.equal(await label("高度").inputValue(), "320");
+    await label("高度").fill("300");
+    assert.equal(await label("宽度").inputValue(), "720");
     await label("高度").fill("320");
     await saveTo(dir + "/cancelled.mp4");
     await click("开始合成");
@@ -277,16 +292,22 @@ async function run() {
     await p.getByLabel("背景类型").selectOption("video");
     await load("webm", dir + "/loop.webm");
     await p.locator("video").first().waitFor();
-    await click("结束");
+    await click("布局");
+    await p.getByLabel("画幅", { exact: true }).selectOption("9:16");
+    await p.getByLabel("歌词文字居中").check();
+    await p.getByText("片尾", { exact: true }).click();
     await p.getByLabel("演唱者信息").fill("演唱\n舞台测试");
     await click("导出视频");
-    await click("9:16");
+    assert.equal(
+      await modal.locator(".canvasSummary strong").innerText(),
+      "9:16",
+    );
     await label("分辨率").selectOption("480");
     await label("帧率").selectOption("24");
     await label("起点（秒）").fill("1");
     await label("终点（秒）").fill("2.25");
     await label("追加结束字幕").selectOption("3");
-    await label("歌词文字居中").check();
+    await modal.locator(".stage.centered").waitFor();
     const mp4 = await go(saveDir + "/portrait.mp4");
     const [video, audio] = mp4.streams;
     assert.equal(video.width, 480);
@@ -319,7 +340,11 @@ async function run() {
     assert(energy(0.04, 0.38) < 20 && energy(0.9, 4) < 20);
     if (pulse)
       console.log("Audio pulse found at expected offset, end card silent");
-    await click("1:1");
+    await click("关闭导出");
+    await p.getByLabel("画幅", { exact: true }).selectOption("1:1");
+    await click("导出视频");
+    await label("起点（秒）").fill("1");
+    await label("终点（秒）").fill("2.25");
     await label("视频格式").selectOption("webm");
     await label("追加结束字幕").selectOption("0");
     const web = await go(saveDir + "/square.webm");

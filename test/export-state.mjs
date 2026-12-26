@@ -39,13 +39,16 @@ try {
   assert.equal(await size(".album h1"), stage);
   await p.keyboard.press("Control+0");
   assert.equal(await size(".exportBtn"), control);
-  await click("其他");
+  await click("更多");
   await p.getByLabel("起播延迟").fill("0");
   for (const reject of [false, true]) {
     await click("播放");
     await p.waitForTimeout(160);
     await click("导出视频");
-    assert.equal(await btn("快速合成").getAttribute("aria-pressed"), "true");
+    assert.equal(
+      await p.getByRole("button", { name: /快速合成|精确逐帧/ }).count(),
+      0,
+    );
     const pos = await p.locator(".deskBar input").inputValue();
     await p.evaluate((x) => {
       window.rejectSave = x;
@@ -63,7 +66,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Text-only scaling, fast default, export cancellation, failed destination and paused external controls OK",
+    "Control scaling, single precise mode, export cancellation, failed destination and paused external controls OK",
   );
 } finally {
   await b.close();

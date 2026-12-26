@@ -12,7 +12,7 @@ export function remember(k: string, v: unknown) {
   } catch {}
 }
 export const scales = [100, 115, 125, 150, 175, 200];
-export const defaultScale = screen.width >= 2500 ? 150 : 125;
+export const defaultScale = screen.width >= 2500 ? 175 : 150;
 export function setScale(size: number) {
   if (mobile || !scales.includes(size)) return;
   document.documentElement.classList.add("desktop");
@@ -23,7 +23,12 @@ export function setScale(size: number) {
 }
 export function initScale() {
   if (mobile) return;
-  setScale(preference("scale", defaultScale));
+  const previous = preference("scale", defaultScale);
+  // 2.1 persisted the old default during startup, even without user input.
+  const legacyDefault = screen.width >= 2500 ? 150 : 125;
+  const migrate = !preference("scale211", false) && previous === legacyDefault;
+  setScale(migrate || !scales.includes(previous) ? defaultScale : previous);
+  remember("scale211", true);
   document.addEventListener("keydown", (e) => {
     if (
       !e.ctrlKey ||

@@ -1,4 +1,4 @@
-// STAGE_BASE is a production build from 93b4115, using the same local assets.
+// STAGE_BASE is a production build from 414b9dc, using the same local assets.
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -6,9 +6,9 @@ import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 const { STAGE_BASE, SMOKE } = process.env;
-assert(STAGE_BASE, "Set STAGE_BASE to the 93b4115 index.html");
+assert(STAGE_BASE, "Set STAGE_BASE to the 414b9dc index.html");
 const defaults = Function(
-  "return " +
+  'const defaultShape="16:9";return ' +
     readFileSync("src/library.ts", "utf8").match(
       /export const defaults = (\{[\s\S]*?\n\});/,
     )[1],
@@ -135,123 +135,123 @@ try {
   const selected = process.env.PIXELS_ONLY
     ? cases.filter((row) => row[5])
     : cases;
-  for (const [song, from, to, fps, tail = 0, pixels = false] of selected)
-    for (const precise of [false, true]) {
-      const track = {
-        ...(songs[song] ?? songs[0]),
-        paths: {},
-        options: {},
-        media: {},
-      };
-      track.media.lyrics = {
-        lines: await parser.evaluate(
-          (xml) => window.parse(xml).lines,
-          readFileSync(
-            song === 2
-              ? "test/stress.ttml"
-              : "src/assets/" + track.id + ".ttml",
-            "utf8",
-          ),
+  for (const [song, from, to, fps, tail = 0, pixels = false] of selected) {
+    const precise = true; // Legacy baseline still requires the flag.
+    const track = {
+      ...(songs[song] ?? songs[0]),
+      paths: {},
+      options: {},
+      media: {},
+    };
+    track.media.lyrics = {
+      lines: await parser.evaluate(
+        (xml) => window.parse(xml).lines,
+        readFileSync(
+          song === 2 ? "test/stress.ttml" : "src/assets/" + track.id + ".ttml",
+          "utf8",
         ),
-      };
-      track.media.cover = {
-        url:
-          "data:image/jpeg;base64," +
-          readFileSync("src/assets/" + track.id + ".jpg").toString("base64"),
-      };
-      if (pixels) {
-        // Chromium may choose different JPEG subsampling factors across two
-        // launches of the same revision. Decode the test cover once and give
-        // both pages the exact same lossless pixels at the displayed size.
-        // The album is still rendered and the whole frame is still compared.
-        track.media.cover.url = await parser.evaluate(async (url) => {
-          const img = new Image();
-          img.src = url;
-          await img.decode();
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = Math.round(360 * 0.56);
-          canvas
-            .getContext("2d")
-            .drawImage(img, 0, 0, canvas.width, canvas.height);
-          return canvas.toDataURL("image/png");
-        }, track.media.cover.url);
-      }
-      const s = {
-        ...defaults,
-        credits: "Stage Lyrics",
-        backdrop: pixels ? "solid" : "flow",
-      };
-      if (from === 76)
-        s.layouts = JSON.stringify({
-          178: {
-            safe: [0.04, 0.04, 0.04, 0.04],
-            album: [
-              [0.07, 0.12],
-              [0.43, 0.16],
-              [0.43, 0.83],
-              [0.07, 0.88],
-            ],
-            verse: [
-              [0.5, 0.13],
-              [0.94, 0.06],
-              [0.94, 0.94],
-              [0.5, 0.87],
-            ],
-          },
-        });
-      const [width, height] = fps === 50 ? [360, 640] : [640, 360];
-      const job = {
-        track,
-        s,
-        duration: song === 2 ? 16 : 132,
-        diagnostics: true,
-        workAhead: song !== 2,
-        plan: { width, height, from, to, tail, fps, precise },
-      };
-      const a = pixels ? [] : null,
-        b = pixels ? [] : null;
-      const old = await capture(STAGE_BASE, job, a);
-      const now = await capture("dist/index.html", job, b);
-      const n = old.results.length;
-      const diff = old.results.findIndex(
-        (row, i) => JSON.stringify(row) !== JSON.stringify(now.results[i]),
-      );
-      if (diff !== -1) {
-        const a = JSON.stringify(old.results[diff]),
-          b = JSON.stringify(now.results[diff]),
-          j = Array.from(a).findIndex((c, i) => c !== b[i]);
-        console.log(
-          "Mismatch",
-          diff,
-          j,
-          a.slice(j - 60, j + 110),
-          b.slice(j - 60, j + 110),
-        );
-      }
-      assert.equal(diff, -1);
-      assert.equal(now.stats.warm, 40);
-      assert.equal(now.stats.output, n);
-      if (!pixels) {
-        assert.equal(now.stats.flowHits + now.stats.flowFallbacks, n);
-        if (song === 2) assert.equal(now.stats.flowHits, 0);
-      }
-      assert.equal(
-        now.stats.intermediate,
-        precise ? (Math.ceil(60 / fps) - 1) * (n - 1) : 0,
-      );
-      if (pixels) assert.equal(a.filter((v, i) => v.equals(b[i])).length, n);
-      console.log({
-        song,
-        from,
-        to,
-        fps,
-        precise,
-        n,
-        pixels,
-        hits: now.stats.flowHits,
-      });
-      total += n;
+      ),
+    };
+    track.media.cover = {
+      url:
+        "data:image/jpeg;base64," +
+        readFileSync("src/assets/" + track.id + ".jpg").toString("base64"),
+    };
+    if (pixels) {
+      // Chromium may choose different JPEG subsampling factors across two
+      // launches of the same revision. Decode the test cover once and give
+      // both pages the exact same lossless pixels at the displayed size.
+      // The album is still rendered and the whole frame is still compared.
+      track.media.cover.url = await parser.evaluate(async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = Math.round(1080 * 0.56);
+        canvas
+          .getContext("2d")
+          .drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/png");
+      }, track.media.cover.url);
     }
+    const s = {
+      ...defaults,
+      credits: "Stage Lyrics",
+      backdrop: pixels ? "solid" : "flow",
+    };
+    if (from === 76)
+      s.layouts = JSON.stringify({
+        178: {
+          safe: [0.04, 0.04, 0.04, 0.04],
+          album: [
+            [0.07, 0.12],
+            [0.43, 0.16],
+            [0.43, 0.83],
+            [0.07, 0.88],
+          ],
+          verse: [
+            [0.5, 0.13],
+            [0.94, 0.06],
+            [0.94, 0.94],
+            [0.5, 0.87],
+          ],
+        },
+      });
+    const [width, height] = fps === 50 ? [1080, 1920] : [1920, 1080];
+    s.canvasRatio = width < height ? "9:16" : "16:9";
+    const job = {
+      track,
+      s,
+      duration: song === 2 ? 16 : 132,
+      diagnostics: true,
+      workAhead: song !== 2,
+      plan: { width, height, from, to, tail, fps, precise },
+    };
+    const a = pixels ? [] : null,
+      b = pixels ? [] : null;
+    const old = await capture(STAGE_BASE, job, a);
+    delete job.plan.precise;
+    const now = await capture("dist/index.html", job, b);
+    const n = old.results.length;
+    const diff = old.results.findIndex(
+      (row, i) => JSON.stringify(row) !== JSON.stringify(now.results[i]),
+    );
+    if (diff !== -1) {
+      const a = JSON.stringify(old.results[diff]),
+        b = JSON.stringify(now.results[diff]),
+        j = Array.from(a).findIndex((c, i) => c !== b[i]);
+      console.log(
+        "Mismatch",
+        diff,
+        j,
+        a.slice(j - 60, j + 110),
+        b.slice(j - 60, j + 110),
+      );
+    }
+    assert.equal(diff, -1);
+    assert.equal(now.stats.warm, 40);
+    assert.equal(now.stats.output, n);
+    if (!pixels) {
+      assert.equal(now.stats.flowHits + now.stats.flowFallbacks, n);
+      if (song === 2) assert.equal(now.stats.flowHits, 0);
+    }
+    assert.equal(
+      now.stats.intermediate,
+      precise ? (Math.ceil(60 / fps) - 1) * (n - 1) : 0,
+    );
+    if (pixels) assert.equal(a.filter((v, i) => v.equals(b[i])).length, n);
+    console.log({
+      song,
+      from,
+      to,
+      fps,
+      precise,
+      n,
+      pixels,
+      hits: now.stats.flowHits,
+    });
+    total += n;
+  }
   console.log("Identical frames", total);
 } finally {
   await browser.close();
