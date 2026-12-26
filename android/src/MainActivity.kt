@@ -22,6 +22,8 @@ class MainActivity : Activity() {
     private val home = "https://stage.invalid/index.html"
     private lateinit var control: WebView
     private lateinit var files: Files
+    private val library by lazy { Library(this) }
+    private val search = java.util.concurrent.Executors.newFixedThreadPool(2)
     private val thread = HandlerThread("StageEncoder")
     private lateinit var worker: Handler
     private var folder = -1
@@ -133,10 +135,18 @@ class MainActivity : Activity() {
     }
     private inner class Bridge {
         @JavascriptInterface fun request(id: Int, op: String, body: String) {
+            if(op=="lookup"){
+                search.execute {
+                    try { reply(id, library.lookup(JSONObject(body).getString("url"))) }
+                    catch(e:Throwable){reply(id,error=e)}
+                }
+                return
+            }
             worker.post {
                 try {
                     val d = JSONObject(body)
                     when (op) {
+                        "library" -> reply(id,library.run(d))
                         "folder" -> ui(id) {
                             require(folder == -1)
                             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
@@ -214,6 +224,7 @@ class MainActivity : Activity() {
         picker?.onReceiveValue(null)
         control.destroy()
         worker.post { renderer?.close(); files.close(); thread.quitSafely() }
+        search.shutdownNow()
         super.onDestroy()
     }
 }

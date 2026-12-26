@@ -57,7 +57,7 @@ export async function iosMovie(file: File) {
   return {
     at,
     dispose,
-    async *frames(p: Plan, count: number) {
+    async *frames(p: Pick<Plan, "from" | "fps">, count: number) {
       for (let i = 0; i < count; i++)
         yield { canvas: await at(p.from + i / p.fps) };
     },

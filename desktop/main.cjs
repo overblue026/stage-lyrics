@@ -8,6 +8,7 @@ const {
 } = require("electron");
 const path = require("node:path");
 const { files, cleanup } = require("./files.cjs");
+const { library, lookup } = require("./library.cjs");
 const index = path.join(__dirname, "../dist/index.html");
 let main,
   worker,
@@ -113,6 +114,23 @@ ipcMain.on("stale", (e, key, index) => {
 });
 ipcMain.handle("stage", async (ev, op, d) => {
   if (!mine(ev)) throw Error("仅控制台可访问本地文件");
+  if (op === "closedReady") {
+    if (
+      !d.failed ||
+      dialog.showMessageBoxSync(main, {
+        type: "warning",
+        buttons: ["继续编辑", "放弃更改并退出"],
+        defaultId: 0,
+        cancelId: 0,
+        message: "保存失败，仍要退出吗？",
+      }) === 1
+    ) {
+      if (!main.isDestroyed()) main.destroy();
+    }
+    return;
+  }
+  if (op === "library") return library(d);
+  if (op === "lookup") return lookup(d.url);
   if (op === "openSurface") {
     stop();
     const { width, height, fps, key } = d;
@@ -214,6 +232,25 @@ app.whenReady().then(() => {
       message: "仍有未保存的改动或正在执行的导出。确定退出吗？",
     });
     if (choice === 1) event.preventDefault();
+  });
+  main.on("close", (e) => {
+    if (
+      !job &&
+      !main.webContents.isCrashed() &&
+      !main.webContents.isLoadingMainFrame()
+    ) {
+      e.preventDefault();
+      main.webContents
+        .executeJavaScript(
+          "window.__libraryReady && (window.dispatchEvent(new Event('stage-save-exit')),true)",
+        )
+        .then((ok) => {
+          if (!ok && !main.isDestroyed()) main.destroy();
+        })
+        .catch(() => {
+          if (!main.isDestroyed()) main.destroy();
+        });
+    }
   });
   main.on("closed", () => {
     stop();

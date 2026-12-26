@@ -3,6 +3,7 @@ declare global {
   interface Window {
     stageHost?: { invoke: (name: string, data: any) => Promise<any> };
     __stageIOS?: {
+      library?: boolean;
       route: string;
       invoke: (name: string, data: any) => Promise<any>;
     };
@@ -117,4 +118,34 @@ export async function directory() {
 }
 export async function exportConfig(text: string) {
   await call("config", { text });
+}
+
+export async function photos(
+  mode: "image" | "video" | "mixed",
+  multiple = false,
+): Promise<File[]> {
+  const out = await call("photos", { mode, multiple });
+  if (!out?.folder) return [];
+  const dir = handle(out.folder.root, [], out.folder.name);
+  try {
+    const files: File[] = [];
+    for (const { path, name } of out.items) {
+      const file = await (await dir.getFileHandle(path)).getFile();
+      files.push(
+        new File([file], name.replace(/[\\/:*?"<>|]/g, "_"), {
+          type: file.type,
+        }),
+      );
+    }
+    return files;
+  } finally {
+    await call("releasePhotos", { root: out.folder.root });
+  }
+}
+export function bytesFromBridge(
+  data: string | Uint8Array,
+): Uint8Array<ArrayBuffer> {
+  return typeof data === "string"
+    ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    : (data as Uint8Array<ArrayBuffer>);
 }

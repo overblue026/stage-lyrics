@@ -41,6 +41,7 @@ export const defaults = {
   fade: 50,
   offset: 0,
   backdrop: "flow",
+  repeatCues: true,
   flow: 100,
   light: 100,
   shade: 15,
@@ -65,9 +66,9 @@ export type Settings = typeof defaults;
 export const types = {
   audio: ".mp3,.m4a,.wav,.flac,.ogg,.aac,.opus",
   lyrics: ".ttml,.lrc,.yrc,.xml,.eslrc",
-  cover: ".jpg,.jpeg,.png,.webp,.avif",
-  video: ".webm,.mp4,.m4v",
-  image: ".png,.jpg,.jpeg,.webp,.avif",
+  cover: ".jpg,.jpeg,.png,.webp,.avif,.apng,.gif",
+  video: ".webm,.mp4,.m4v,.mov",
+  image: ".png,.jpg,.jpeg,.webp,.avif,.apng,.gif",
 };
 export type Kind = keyof typeof types;
 const kinds = Object.keys(types) as Kind[];
@@ -78,22 +79,88 @@ export const names = {
   image: "背景图片",
   video: "背景视频",
 };
+export type Slot = Kind | `cue-${string}`;
+export type Cue = {
+  id: `cue-${string}`;
+  kind: "image" | "video";
+  seconds: number;
+  fade: number;
+  fit: "cover" | "contain";
+  zoom: number;
+  x: number;
+  y: number;
+  opacity: number;
+};
+export function cue(kind: Cue["kind"]): Cue {
+  return {
+    id: `cue-${crypto.randomUUID()}`,
+    kind,
+    seconds: 8,
+    fade: 1,
+    fit: "cover",
+    zoom: 100,
+    x: 50,
+    y: 50,
+    opacity: 100,
+  };
+}
+function validCues(data: unknown): Cue[] {
+  if (!Array.isArray(data)) return [];
+  const used = new Set<string>();
+  return data.flatMap((v) => {
+    if (
+      !v ||
+      !/^cue-[a-zA-Z0-9-]{1,60}$/.test(v.id) ||
+      used.has(v.id) ||
+      !["image", "video"].includes(v.kind)
+    )
+      return [];
+    used.add(v.id);
+    const n = (key: string, min: number, max: number, base: number) =>
+      Number.isFinite(v[key]) ? clamp(v[key], min, max) : base;
+    return [
+      {
+        id: v.id,
+        kind: v.kind,
+        seconds: n("seconds", 0.1, 86400, 8),
+        fade: n("fade", 0, 60, 1),
+        fit: v.fit === "contain" ? "contain" : "cover",
+        zoom: n("zoom", 100, 300, 100),
+        x: n("x", 0, 100, 50),
+        y: n("y", 0, 100, 50),
+        opacity: n("opacity", 0, 100, 100),
+      },
+    ];
+  });
+}
+export type Asset = {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  duration?: number;
+  thumb?: string;
+};
 export type Config = {
+  cues?: Cue[];
+  source?: string;
   id: string;
   title: string;
   artist: string;
   album: string;
   folder: string;
-  paths: Partial<Record<Kind, string>>;
+  paths: Partial<Record<Slot, string>>;
   options: Partial<Settings>;
 };
 export type List = {
-  version: 1;
+  version: 1 | 2;
   selected: string;
   defaults: Settings;
   tracks: Config[];
 };
-type Media = {
+export type Media = {
+  animated?: boolean;
+  asset?: Asset;
   file?: File;
   duration?: number;
   url?: string;
@@ -101,9 +168,11 @@ type Media = {
   pending?: boolean;
   error?: string;
 };
-export type Track = Config & { media: Partial<Record<Kind, Media>> };
+export type Track = Config & { media: Partial<Record<Slot, Media>> };
 export type Show = Omit<List, "tracks"> & {
   tracks: Track[];
+  uid?: string;
+  name?: string;
   dir?: FileSystemDirectoryHandle;
   base?: string;
 };
@@ -193,6 +262,23 @@ export function dispose(media?: Media) {
 export function release(show: Show) {
   for (const t of show.tracks) Object.values(t.media).forEach(dispose);
 }
+// APNG may have a long profile or EXIF chunk before acTL. Read chunk
+// headers instead of searching compressed bytes for a textual signature.
+async function animatedImage(file: File) {
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (head[0] === 71 && head[1] === 73 && head[2] === 70) return true;
+  if (head[0] === 82 && head[8] === 87 && head[15] === 88)
+    return !!(head[20] & 2);
+  if (head[0] !== 137 || head[1] !== 80) return false;
+  for (let pos = 8; pos + 8 <= file.size;) {
+    const v = new DataView(await file.slice(pos, pos + 8).arrayBuffer());
+    const type = v.getUint32(4);
+    if (type === 0x6163544c) return true;
+    if (type === 0x49444154 || type === 0x49454e44) return false;
+    pos += 12 + v.getUint32(0);
+  }
+  return false;
+}
 export async function readMedia(k: Kind, file: File): Promise<Media> {
   if (file.size === 0) throw Error("文件为空");
   if (k === "lyrics")
@@ -235,7 +321,9 @@ export async function readMedia(k: Kind, file: File): Promise<Media> {
       im.src = url;
       await im.decode();
     }
-    return { file, url, duration };
+    const animated =
+      (k === "cover" || k === "image") && (await animatedImage(file));
+    return { file, url, duration, animated };
   } catch (e) {
     URL.revokeObjectURL(url);
     throw e;
@@ -295,17 +383,23 @@ function settings(data: Partial<Settings> = {}): Partial<Settings> {
   }
   return result;
 }
-function decode(s: string): List {
+export function decode(s: string): List {
   const x = JSON.parse(s);
-  if (x.version !== 1 || !Array.isArray(x.tracks) || !x.tracks.length)
+  if (
+    ![1, 2].includes(x.version) ||
+    !Array.isArray(x.tracks) ||
+    !x.tracks.length
+  )
     throw Error("需要 Stage Lyrics 的 playlist.json");
   const tracks: Config[] = x.tracks.map((t: Config) => {
     if (typeof t.id !== "string" || !t.id || typeof t.title !== "string")
       throw Error("歌曲配置缺少名称或 ID");
     const paths: Config["paths"] = {};
-    for (const k of kinds) {
+    const cues = validCues(t.cues);
+    for (const k of [...kinds, ...cues.map((v) => v.id)]) {
+      const kind = cues.find((c) => c.id === k)?.kind ?? (k as Kind);
       const p = t.paths?.[k];
-      if (validPath(p) && accepts(k, p)) paths[k] = p;
+      if (validPath(p) && accepts(kind, p)) paths[k] = p;
     }
     return {
       id: t.id,
@@ -314,6 +408,8 @@ function decode(s: string): List {
       album: String(t.album ?? ""),
       folder: validPath(t.folder) ? t.folder : "",
       options: settings(t.options),
+      cues: cues.length ? cues : undefined,
+      source: typeof t.source === "string" ? t.source : undefined,
       paths,
     };
   });
@@ -348,25 +444,72 @@ async function read(root: FileSystemDirectoryHandle, path: string) {
     await (await subdir(root, parts.join("/"))).getFileHandle(name)
   ).getFile();
 }
-async function scan(dir: FileSystemDirectoryHandle, folder: string) {
+async function fileNames(dir: FileSystemDirectoryHandle) {
+  const result: string[] = [];
+  for await (const f of dir.values())
+    if (f.kind === "file") result.push(f.name);
+  return result.sort();
+}
+const stemOf = (p: string) => p.replace(/\.[^.]+$/, "").toLowerCase();
+async function scan(
+  dir: FileSystemDirectoryHandle,
+  folder: string,
+  names?: string[],
+  target?: string,
+) {
   const paths: Config["paths"] = {};
-  const files: string[] = [];
-  for await (const f of dir.values()) if (f.kind === "file") files.push(f.name);
+  const files = names ?? (await fileNames(dir));
   for (const k of kinds) {
-    const matches = files.sort().filter((p) => accepts(k, p));
+    let matches = files.filter((p) => accepts(k, p));
+    if (target)
+      matches = matches.filter((p) =>
+        k === "audio"
+          ? p === target
+          : k === "lyrics"
+            ? stemOf(p) === stemOf(target)
+            : k === "cover"
+              ? stemOf(p) === stemOf(target) ||
+                /^(cover|folder|front)\./i.test(p)
+              : /^(bg|background|背景)\./i.test(p),
+      );
+    if (k === "cover" && paths.audio) {
+      const wanted = stemOf(paths.audio.split("/").pop()!);
+      const cover = matches.find((p) => stemOf(p) === wanted);
+      if (cover) {
+        paths.cover = (folder ? folder + "/" : "") + cover;
+        continue;
+      }
+    }
     const field =
       k === "image" || k === "video"
         ? "background"
         : k === "audio"
           ? "music"
           : k;
+    if (k === "lyrics") {
+      const stem = (paths.audio?.split("/").pop() ?? "")
+        .replace(/\.[^.]+$/, "")
+        .toLowerCase();
+      const rank = (file: string) =>
+        (file.replace(/\.[^.]+$/, "").toLowerCase() === stem
+          ? 0
+          : /^lyrics\./i.test(file)
+            ? 10
+            : 20) +
+        ["ttml", "xml", "yrc", "eslrc", "lrc"].indexOf(
+          file.toLowerCase().split(".").pop()!,
+        );
+      matches.sort((a, b) => rank(a) - rank(b));
+    }
     const match =
-      matches.find((p) => p.toLowerCase().startsWith(field + ".")) ||
-      matches.find((p) =>
-        k === "image"
-          ? /^(bg|背景)\./i.test(p)
-          : k !== "cover" || !/^((background|bg)|背景)\./i.test(p),
-      );
+      k === "lyrics"
+        ? matches[0]
+        : matches.find((p) => p.toLowerCase().startsWith(field + ".")) ||
+          matches.find((p) =>
+            k === "image"
+              ? /^(bg|背景)\./i.test(p)
+              : k !== "cover" || !/^((background|bg)|背景)\./i.test(p),
+          );
     if (match) paths[k] = (folder ? folder + "/" : "") + match;
   }
   return paths;
@@ -375,14 +518,22 @@ async function scanShow(dir: FileSystemDirectoryHandle): Promise<List> {
   const tracks: Config[] = [],
     starter = initial();
   const add = async (d: FileSystemDirectoryHandle, folder: string) => {
-    const paths = await scan(d, folder);
-    if (!paths.audio && !paths.lyrics) return;
-    const title = folder || paths.audio?.replace(/\.[^.]+$/, "") || d.name;
-    const preset = starter.tracks.find(
-      (t) => t.title === title && !tracks.some((x) => x.id === t.id),
-    );
-    const { media, ...base } = preset ?? blank(title);
-    tracks.push({ ...base, folder, paths });
+    const files = await fileNames(d),
+      audio = files.filter((p) => accepts("audio", p));
+    for (const target of audio.length > 1 ? audio : [undefined]) {
+      const paths = await scan(d, folder, files, target);
+      if (!paths.audio && !paths.lyrics) continue;
+      const title =
+        target?.replace(/\.[^.]+$/, "") ||
+        folder ||
+        paths.audio?.replace(/\.[^.]+$/, "") ||
+        d.name;
+      const preset = starter.tracks.find(
+        (t) => t.title === title && !tracks.some((x) => x.id === t.id),
+      );
+      const { media, ...base } = preset ?? blank(title);
+      tracks.push({ ...base, folder, paths });
+    }
   };
   await add(dir, "");
   for await (const entry of dir.values())
@@ -412,7 +563,13 @@ export async function loadShow(
     const backup = starter.tracks.find((s) => s.id === t.id);
     const last = previous?.tracks.find((s) => s.id === t.id);
     const media: Track["media"] = {};
-    if (dir && t.folder && (!t.paths.audio || !t.paths.video)) {
+    if (
+      data !== undefined &&
+      dir &&
+      t.folder &&
+      !t.cues?.length &&
+      (!t.paths.audio || !t.paths.video)
+    ) {
       try {
         const auto = await scan(await subdir(dir, t.folder), t.folder);
         for (const k of ["audio", "video", "image"] as const)
@@ -421,18 +578,23 @@ export async function loadShow(
         /* 没有同名子文件夹时，仍然按清单逐个读取 */
       }
     }
-    for (const k of kinds) {
+    for (const k of [...kinds, ...(t.cues ?? []).map((c) => c.id)]) {
+      const kind = t.cues?.find((c) => c.id === k)?.kind ?? (k as Kind);
       const path = t.paths[k];
       if (path && last?.paths[k] === path && last.media[k]?.file) {
         media[k] = {
-          ...(await readMedia(k, last.media[k]!.file!)),
+          ...(await readMedia(kind, last.media[k]!.file!)),
           pending: last.media[k]!.pending,
         };
         continue;
       }
+      if (path && last?.paths[k] === path && last.media[k]?.asset && !dir) {
+        media[k] = { ...last.media[k] };
+        continue;
+      }
       if (path && dir)
         try {
-          media[k] = await readMedia(k, await read(dir, path));
+          media[k] = await readMedia(kind, await read(dir, path));
           continue;
         } catch {
           /* 文件损坏时保留内置封面或歌词 */
@@ -441,7 +603,7 @@ export async function loadShow(
         media[k] = backup.media[k];
         t.paths[k] = backup.paths[k];
       } else if (path)
-        media[k] = { error: names[k] + "缺失或无法解码：" + path };
+        media[k] = { error: names[kind] + "缺失或无法解码：" + path };
     }
     tracks.push({ ...t, media });
   }
@@ -485,7 +647,7 @@ export async function saveShow(
     };
     t.folder ||= t.title.replace(/[\\/:*?"<>|.]/g, "_").trim() || "Track";
     const folder = await subdir(dir, t.folder, true);
-    for (const k of kinds) {
+    for (const k of [...kinds, ...(t.cues ?? []).map((c) => c.id)]) {
       const m = t.media[k];
       if (!m || m.error) continue;
       if (!m.pending && show.dir && m.file) continue;

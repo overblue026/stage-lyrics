@@ -1,3 +1,4 @@
+import { preference, remember } from "../preferences";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -53,7 +54,10 @@ export function ExportButton(props: Props) {
       <button
         className="exportBtn"
         disabled={props.disabled || !props.deck.duration}
-        onClick={() => set(true)}
+        onClick={() => {
+          props.deck.hold();
+          set(true);
+        }}
       >
         <Film />
         导出视频
@@ -77,11 +81,25 @@ function ExportDialog({
   const thumbnail = useRef<HTMLCanvasElement>(null);
   const cancel = useRef<AbortController | null>(null);
   const [settings] = useState(initial);
-  const [shape, setShape] = useState("16:9"),
-    [quality, setQuality] = useState(1080);
-  const [custom, dimensions] = useState([1920, 1080]);
-  const [fps, rate] = useState(mobile ? 30 : 60),
-    [format, container] = useState<Container>("mp4");
+  const [pref] = useState(() =>
+    preference("export", {
+      shape: "16:9",
+      quality: 1080,
+      custom: [1920, 1080],
+      fps: mobile ? 30 : 60,
+      format: "mp4",
+      precise: false,
+      mbps: 0,
+      compatible: false,
+    }),
+  );
+  const [shape, setShape] = useState(pref.shape),
+    [quality, setQuality] = useState(pref.quality);
+  const [custom, dimensions] = useState(pref.custom);
+  const [fps, rate] = useState(pref.fps),
+    [format, container] = useState<Container>(
+      ios ? "mp4" : (pref.format as Container),
+    );
   const [length] = useState(() => trim(deck.duration));
   const [from, begin] = useState(0),
     [to, end] = useState(length);
@@ -94,8 +112,8 @@ function ExportDialog({
     () => ({ ...settings, centerText: center }),
     [settings, center],
   );
-  const [precise, mode] = useState(false),
-    [mbps, qualityRate] = useState(0),
+  const [precise, mode] = useState(pref.precise),
+    [mbps, qualityRate] = useState(pref.mbps),
     [play, playing] = useState(false);
   const [progress, report] = useState<{ percent: number; step: string } | null>(
     null,
@@ -103,7 +121,21 @@ function ExportDialog({
   const [status, say] = useState(""),
     [fail, error] = useState("");
   const [width, height] = shape === "自定义" ? custom : dims(shape, quality);
-  const [compatible, fallback] = useState(false);
+  const [compatible, fallback] = useState(pref.compatible);
+  useEffect(
+    () =>
+      remember("export", {
+        shape,
+        quality,
+        custom,
+        fps,
+        format,
+        precise,
+        mbps,
+        compatible,
+      }),
+    [shape, quality, custom, fps, format, precise, mbps, compatible],
+  );
   const [available, support] = useState<boolean | null>(mobile ? null : true);
   const plan = {
     compatible,
@@ -154,7 +186,18 @@ function ExportDialog({
   useLayoutEffect(() => {
     if (!running) return;
     document.documentElement.classList.add("encoding");
-    return () => document.documentElement.classList.remove("encoding");
+    document.dispatchEvent(new Event("stage-encoding"));
+    const movies = Array.from(
+      document.querySelectorAll<HTMLVideoElement>(".backdrop video"),
+    ).filter((v) => !v.paused);
+    movies.forEach((v) => v.pause());
+    return () => {
+      document.documentElement.classList.remove("encoding");
+      document.dispatchEvent(new Event("stage-encoding"));
+      movies.forEach((v) => {
+        if (v.isConnected) void v.play().catch(() => {});
+      });
+    };
   }, [running]);
   const limit = running ? Math.min(1, 540 / Math.max(width, height)) : 1;
   useEffect(() => {
@@ -185,7 +228,9 @@ function ExportDialog({
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    deck.exporting = true;
     return () => {
+      deck.exporting = false;
       cancel.current?.abort();
       el.close();
     };
@@ -206,6 +251,7 @@ function ExportDialog({
   async function start() {
     playing(false);
     if (issue || cancel.current) return;
+    deck.hold();
     if (dialog.current) dialog.current.scrollTop = 0;
     resetMessage();
     const name =
@@ -365,7 +411,7 @@ function ExportDialog({
                 {status}
               </span>
             ) : running ? (
-              "请保持应用在前台。合成使用独立时间轴，不录制屏幕。"
+              "演出已暂停，合成结束后请手动恢复。请保持应用在前台。"
             ) : canSound ? (
               "按当前舞台布局和歌词偏移合成，不包含起播等待。"
             ) : (
@@ -394,8 +440,8 @@ function ExportDialog({
           </div>
           <p className="render-tip">
             {precise
-              ? "逐帧计算转场和字效，适合 4K、延音和复杂透视。"
-              : "按播放速度合成。设备较慢时自动放慢，保留所有帧。"}
+              ? "全速逐帧合成，低帧率时额外计算字效和弹簧过渡。"
+              : "按设备可用速度合成，保留全部输出帧和逐字动效。"}
           </p>
           <h4>画幅比例</h4>
           <div className="render-shapes">

@@ -4,9 +4,61 @@ declare global {
     __frameMs?: number;
   }
 }
-const listeners = new Set<(t: number) => void>();
+export type Phase = "warm" | "intermediate" | "output";
+export type Step = { phase: Phase; index: number; paint: boolean };
+type Listener = (t: number, step: Step) => void;
+const listeners = new Set<Listener>();
+export const schedule = {
+  fps: 60,
+  count: 0,
+  diagnostics: false,
+  workAhead: true,
+};
+export const metrics = {
+  backgroundMs: 0,
+  animationMs: 0,
+  workerMs: 0,
+  flowHits: 0,
+  flowFallbacks: 0,
+  draws: 0,
+  reused: 0,
+  warm: 0,
+  intermediate: 0,
+  output: 0,
+};
+const layers = new Set<(time: number) => Promise<void>>();
+export function timeLayer(fn: (time: number) => Promise<void>) {
+  layers.add(fn);
+  return () => {
+    layers.delete(fn);
+  };
+}
+export async function prepareLayers(time: number) {
+  if (layers.size) await Promise.all(Array.from(layers, (draw) => draw(time)));
+}
+// Subscribe in the owning document so an external display keeps its clock.
+export function liveFrames(el: Element, fn: (t: number) => void) {
+  const doc = el.ownerDocument,
+    win = doc.defaultView!;
+  let id = 0;
+  const loop = (time: number) => {
+    id = win.requestAnimationFrame(loop);
+    fn(time);
+  };
+  const sync = () => {
+    win.cancelAnimationFrame(id);
+    if (!doc.documentElement.classList.contains("encoding"))
+      id = win.requestAnimationFrame(loop);
+  };
+  doc.addEventListener("stage-encoding", sync);
+  sync();
+  return () => {
+    win.cancelAnimationFrame(id);
+    doc.removeEventListener("stage-encoding", sync);
+  };
+}
 export const controlled = () => window.__frameMs !== undefined;
-export function subscribeFrame(fn: (t: number) => void) {
+export function subscribeFrame(fn: Listener) {
   if (controlled()) listeners.add(fn);
   return () => {
     listeners.delete(fn);
@@ -14,9 +66,15 @@ export function subscribeFrame(fn: (t: number) => void) {
 }
 type Playback = { at: number; offset: number; rate: number; end: number };
 const running = new WeakMap<Animation, Playback>();
-export function advanceFrame(ms: number) {
+export function advanceFrame(ms: number, phase: Phase, index: number) {
   window.__frameMs = ms;
-  for (const fn of listeners) fn(ms);
+  const step = {
+    phase,
+    index,
+    paint: phase === "output" || (phase === "warm" && index === 39),
+  };
+  if (schedule.diagnostics) metrics[phase]++;
+  for (const fn of listeners) fn(ms, step);
   // AMLL pre-creates paused animations for upcoming lines. Never start these early.
   // Exiting words play backwards, while mask reveals and CSS transitions play forwards.
   for (const animation of document.getAnimations()) {

@@ -10,7 +10,7 @@ Stage Lyrics for Windows, Android, iPhone and iPad plays local backing tracks an
 
 1. On Windows 10 or 11 x64, extract the entire archive and launch `Stage Lyrics.exe`. Press **S** or right-click to open the console. On Android 10 or later, install the APK and long-press an empty area of the stage. A current Android System WebView is recommended. On iOS or iPadOS 16.5+, sign the device IPA with your own development identity and provisioning profile before installation. Long-press the stage to open the console.
 2. Choose 曲目 to import an audio track, cover and timed lyrics. The included examples are silent. Use recordings you have permission to play. Plain LRC provides line timing. Enhanced LRC, YRC and word-timed TTML support word highlighting. For alternating duet lines and smaller background vocals, use TTML with singer and harmony tags.
-3. Select 保存 and choose a new show folder. Copy the entire folder to move a show. Use 打开文件夹 to reopen it. Existing version 1 playlists and folders with one song per subdirectory are supported.
+3. Wait for 已自动保存 in 我的演出. Each named show has separate settings. Media is copied to a local content-addressed library. The app restores the last selection at time zero. Use 导出完整文件夹 to back up the playlist with all original files. Use 打开文件夹 to import a show, including version 1 playlists.
 4. Click the cover or press Space. The first start and replay wait ten seconds by default. A second click cancels the countdown. Pause and resume are immediate. Change the delay in 其他.
 5. On Windows use Extend mode, choose 独立舞台, move the output window onto the projector and press **F**. The console controls audio. On Android and iOS the connected display must be available as a separate presentation display.
 
@@ -21,6 +21,14 @@ Stage Lyrics for Windows, Android, iPhone and iPad plays local backing tracks an
 | Left / Right | Seek five seconds |
 | Shift + Left / Right | Previous / next song |
 | B | Black out the stage while audio continues |
+
+## Import and organize
+
+Import a folder with audio, matching timed lyrics and cover art. The player reads local tags, filenames and embedded images. To fill gaps it can query the AMLL TTML database, LRCLIB and iTunes using song and artist names. Duration comparison happens locally. Audio stays on the device. Turn off 导入后自动联网补全 under 曲目 for fully offline imports. Compare versions by duration and lyric preview. The player uses existing timed lyrics and does not transcribe audio.
+
+GIF, animated WebP and APNG work as covers and backgrounds. Use 背景 → 混合轮换 to combine photos, animations and muted videos. Each entry defaults to eight seconds with a one-second fade. Set cue times and adjust crop, zoom, position and opacity individually. The sequence follows playback, seeking and export. A standalone ambient video loops independently. iOS also supports the system photo picker.
+
+On Windows use Ctrl plus or minus to resize control text and Ctrl 0 to restore the default. The stage and export keep their own typography.
 
 ## Edit the stage
 
@@ -34,7 +42,7 @@ The 歌词 panel controls word lift, sustained note duration, enlargement, glow,
 
 Open 导出视频. Select 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 or a custom even size. Choose frame rate, bitrate, in and out points, end credits and audio. Check a short excerpt before committing to a full song.
 
-- 快速合成 targets playback speed. 精确逐帧 advances the spring and word animations on a stepped timeline, with extra simulation steps at lower output rates. Both run the same AMLL stage as playback. The renderer waits for each requested frame, so slower devices may take longer than playback.
+- Opening export pauses the show or cancels a pending countdown. Resume manually after completion or cancellation. 快速合成 is the default and runs as fast as the device allows. Both modes retain every output frame. The progress display includes fps, speed relative to playback and remaining time. Saving reports the total elapsed time. 精确逐帧 advances the spring and word animations on a stepped timeline, with extra simulation steps at lower output rates. Both run the same AMLL stage as playback. The renderer waits for each requested frame, so slower devices may take longer than playback.
 - Windows uses Electron offscreen rendering, WebCodecs and Mediabunny. Compatible drivers can share GPU textures. Use 兼容模式 if texture sharing causes problems. Choose where to save the result.
 - Android uses an app-owned virtual display, OpenGL ES, MediaCodec and MediaMuxer. The app does not record your screen. Stay in the foreground and leave space for temporary files. Look in Movies/Stage Lyrics for the result.
 - iOS uses WebKit and AVFoundation for H.264 MP4 export with optional AAC audio. Find the result in Files → On My iPhone or On My iPad → Stage Lyrics. Keep the app in the foreground.

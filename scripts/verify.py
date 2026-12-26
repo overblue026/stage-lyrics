@@ -38,7 +38,7 @@ for path in (windows, android):
         else:
             assert archive.read("assets/index.html") == content
             dex = archive.read("classes.dex")
-            for cls in ("MainActivity", "Renderer", "Encoder", "Files"):
+            for cls in ("MainActivity", "Renderer", "Encoder", "Files", "Library"):
                 assert ("Lio/github/overblue026/stagelyrics/" + cls + ";").encode() in dex
             notice = "assets/NOTICE.txt"
         assert archive.read(notice) == (args.dist / "NOTICE.txt").read_bytes()

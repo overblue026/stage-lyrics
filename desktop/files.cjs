@@ -96,7 +96,7 @@ async function files(win, op, d) {
     case "writing": {
       const file = await checked(d);
       if (
-        !/\.(?:mp3|m4a|wav|flac|ogg|aac|opus|ttml|lrc|yrc|xml|eslrc|jpg|jpeg|png|webp|avif|webm|mp4|m4v)$/i.test(
+        !/\.(?:mp3|m4a|wav|flac|ogg|aac|opus|ttml|lrc|yrc|xml|eslrc|jpg|jpeg|png|webp|avif|gif|apng|mov|webm|mp4|m4v)$/i.test(
           file,
         ) &&
         path.basename(file) !== "playlist.json"

@@ -29,7 +29,7 @@ printf 'APPL????' > "$bundle/PkgInfo"
 "$cc" -target arm64-apple-ios16.5 -isysroot "$SDKROOT" \
   -fobjc-arc -fblocks -O2 -Wall -Werror=incompatible-pointer-types \
   -Wl,-dead_strip -Wl,-no_adhoc_codesign ${extra[@]+"${extra[@]}"} \
-  -framework Foundation -framework UIKit -framework WebKit -framework AVFoundation \
+  -framework PhotosUI -framework Photos -framework Foundation -framework UIKit -framework WebKit -framework AVFoundation \
   -framework CoreGraphics -framework CoreVideo -framework CoreMedia -framework CoreFoundation \
   -framework UniformTypeIdentifiers -framework AudioToolbox ios/*.m -o "$bundle/StageLyrics"
 chmod 755 "$bundle" "$bundle/StageLyrics"

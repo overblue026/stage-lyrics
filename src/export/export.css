@@ -15,7 +15,7 @@
   border: 1px solid #ffffff1c;
   border-radius: 18px;
   box-shadow: 0 30px 100px #070612a8;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui, 1));
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -58,11 +58,11 @@
   white-space: nowrap;
 }
 .render-head strong {
-  font-size: 17px;
+  font-size: calc(17px * var(--ui, 1));
 }
 .render-head span {
   color: var(--muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   border-left: 1px solid #ffffff21;
@@ -123,7 +123,7 @@
 .render-note,
 .render-progress {
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   font-variant-numeric: tabular-nums;
 }
 .render-scrub input {
@@ -135,7 +135,7 @@
 .render-range button {
   padding: 7px 13px;
   color: #d7d5de;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   background: #ffffff0d;
 }
 .render-range button:last-child {
@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--active);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui, 1));
 }
 .render-progress progress {
   margin-top: 15px;
@@ -176,7 +176,7 @@
   border-left: 1px solid var(--rim);
   padding: 22px 24px 18px;
   color: #ceccd8;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
 }
 .render-options h4 {
   margin: 0 0 11px;
@@ -193,7 +193,7 @@
   gap: 7px;
 }
 .render-shapes button {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   gap: 4px;
   padding: 9px 1px;
   background: #25252e;
@@ -264,7 +264,7 @@
 }
 .render-foot > div {
   color: #c0becc;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
   flex-wrap: wrap;
 }
 .render-foot button {
@@ -321,7 +321,7 @@
     min-height: 230px;
   }
   .render-foot > div {
-    font-size: 11px;
+    font-size: calc(11px * var(--ui, 1));
   }
   .render-foot > div svg {
     display: none;
@@ -330,7 +330,7 @@
     padding: 10px;
   }
   .render-head strong {
-    font-size: 15px;
+    font-size: calc(15px * var(--ui, 1));
   }
 }
 .render-modal:has(.render-progress)::backdrop {
@@ -338,7 +338,7 @@
   backdrop-filter: none;
 }
 .render-tip {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   line-height: 1.6;
   color: #aaaab8;
   margin: -6px 0 18px;
@@ -363,7 +363,7 @@
 }
 .render-still span {
   color: #9894a5;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
 }
 .render-still svg {
   width: 38px;

@@ -1,14 +1,22 @@
+import { preparePalette } from "../flow";
 import { channel } from "../channel";
 import { call, ios } from "../native";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Stage } from "../Stage";
 import { Transport } from "../transport";
-import { advanceFrame } from "../frames";
+import { advanceFrame, schedule, metrics, prepareLayers } from "../frames";
 import { movie, type Plan } from "./encode";
 import type { Settings, Track } from "../library";
 
-export type Job = { track: Track; s: Settings; duration: number; plan: Plan };
+export type Job = {
+  track: Track;
+  s: Settings;
+  duration: number;
+  plan: Plan;
+  diagnostics?: boolean;
+  workAhead?: boolean;
+};
 const quiet = () => {};
 const frame = () => new Promise(requestAnimationFrame);
 export function surface(channelName: string, external = false) {
@@ -20,10 +28,10 @@ export function surface(channelName: string, external = false) {
     ended = false,
     show: Job | undefined;
   deck.now = () => pos;
+  const tag = document.createElement("div");
   if (!external) {
     window.__frameMs = 0;
     // A thin guard outside the encoded rectangle identifies completed paints.
-    const tag = document.createElement("div");
     tag.id = "frame-number";
     tag.style.cssText =
       "position:fixed;bottom:0;left:0;width:100%;height:4px;z-index:100;background:#fff";
@@ -32,7 +40,30 @@ export function surface(channelName: string, external = false) {
   }
   let video: Awaited<ReturnType<typeof movie>>,
     iterator: ReturnType<NonNullable<typeof video>["frames"]> | undefined;
-  let t0 = 0;
+  let context: CanvasRenderingContext2D | null = null,
+    lastStamp = NaN,
+    lastLoop = -1;
+  // Only one extra request. Copy the result before advancing a pooled decoder.
+  const readNext = () =>
+    iterator!.next().then(
+      (result) => ({ shot: result.value }),
+      (error) => ({ error }),
+    );
+  let pending: ReturnType<typeof readNext> | undefined;
+  const release = () => {
+    pending = undefined;
+    void iterator?.return?.(undefined).catch(() => {});
+    iterator = undefined;
+    video?.dispose();
+    video = undefined;
+    root.unmount();
+    for (const m of Object.values(show?.track.media ?? {}))
+      if (m?.file && m.url) URL.revokeObjectURL(m.url);
+    show = undefined;
+    tag.remove();
+    bus.close();
+  };
+  window.addEventListener("pagehide", release, { once: true });
   const error = (v: unknown) => bus.postMessage({ error: String(v) });
   const render = () => {
     if (!show) return;
@@ -78,24 +109,41 @@ export function surface(channelName: string, external = false) {
           render();
           return;
         }
+        schedule.count = Math.ceil(
+          (plan.to - plan.from + plan.tail) * plan.fps - 1e-7,
+        );
+        schedule.fps = plan.fps;
+        schedule.diagnostics = !!show!.diagnostics;
+        schedule.workAhead = show!.workAhead !== false;
         pos = Math.max(0, plan.from - 0.65);
         deck.phase = "playing";
         if (s.backdrop === "video" && track.media.video?.file) {
           video = await movie(track, s);
-          iterator = video?.frames(
-            plan,
-            Math.ceil((plan.to - plan.from + plan.tail) * plan.fps - 1e-7),
-          );
+          iterator = video?.frames(plan, schedule.count);
+          if (iterator) pending = readNext();
         }
+        if (
+          s.backdrop === "flow" ||
+          (s.backdrop === "image" && !track.media.image?.url) ||
+          (s.backdrop === "video" && !track.media.video?.url) ||
+          (s.backdrop === "sequence" && !track.cues?.length)
+        )
+          await preparePalette(track);
         render();
+        if (iterator)
+          context =
+            document
+              .querySelector<HTMLCanvasElement>("#movie-frame")
+              ?.getContext("2d") ?? null;
         await document.fonts.ready;
         await Promise.all(Array.from(document.images).map((im) => im.decode()));
         await frame();
         await frame();
+        await prepareLayers(plan.from);
         // Warm up layout and springs. No idle wall time leaks into the export.
         for (let i = 0; i <= 39; i++) {
           pos = Math.max(0, plan.from - (39 - i) / 60);
-          advanceFrame((i * 1000) / 60);
+          advanceFrame((i * 1000) / 60, "warm", i);
         }
         await frame();
         bus.postMessage({ ready: true });
@@ -110,32 +158,51 @@ export function surface(channelName: string, external = false) {
         const { plan } = show,
           i = data.index;
         const time = plan.from + i / plan.fps;
-        if (!i) t0 = performance.now();
-        if (!plan.precise) {
-          const wait = t0 + (i * 1000) / plan.fps - performance.now();
-          if (wait > 2) await new Promise((r) => setTimeout(r, wait));
-        }
-        if (iterator) {
-          const shot = (await iterator.next()).value;
-          const canvas =
-            document.querySelector<HTMLCanvasElement>("#movie-frame");
-          if (!shot || !canvas) throw Error("背景视频缺帧");
-          if (
+        const start = schedule.diagnostics ? performance.now() : 0;
+        if (pending) {
+          const result = await pending;
+          if ("error" in result) throw result.error;
+          const { shot } = result;
+          if (!shot || !context) throw Error("背景视频缺帧");
+          const canvas = context.canvas;
+          const resized =
             canvas.width !== shot.canvas.width ||
-            canvas.height !== shot.canvas.height
+            canvas.height !== shot.canvas.height;
+          const stamp =
+            "timestamp" in shot && typeof shot.timestamp === "number"
+              ? shot.timestamp
+              : NaN;
+          const loop =
+            video && "length" in video ? Math.floor(time / video.length) : -1;
+          if (
+            resized ||
+            loop < 0 ||
+            loop !== lastLoop ||
+            !Number.isFinite(stamp) ||
+            stamp !== lastStamp
           ) {
-            canvas.width = shot.canvas.width;
-            canvas.height = shot.canvas.height;
-          }
-          canvas.getContext("2d")!.drawImage(shot.canvas, 0, 0);
+            if (resized) {
+              canvas.width = shot.canvas.width;
+              canvas.height = shot.canvas.height;
+            }
+            context.drawImage(shot.canvas, 0, 0);
+            metrics.draws++;
+          } else metrics.reused++;
+          lastStamp = stamp;
+          lastLoop = loop;
+          pending = i + 1 < schedule.count ? readNext() : undefined;
         }
+        if (i > 0) await prepareLayers(Math.min(time, plan.to));
+        const animStart = schedule.diagnostics ? performance.now() : 0;
+        if (schedule.diagnostics) metrics.backgroundMs += animStart - start;
+        const beforeFlow = metrics.backgroundMs;
         // Use substeps for the spring and word-mask clock at low output rates.
         if (plan.precise && i > 0) {
           const steps = Math.ceil(60 / plan.fps);
           for (let sub = 1; sub < steps; sub++) {
             const tick = (i - 1 + sub / steps) / plan.fps;
             pos = Math.min(plan.from + tick, plan.to);
-            advanceFrame(650 + tick * 1000);
+            advanceFrame(650 + tick * 1000, "intermediate", i);
           }
         }
         pos = Math.min(time, plan.to);
@@ -144,9 +211,14 @@ export function surface(channelName: string, external = false) {
           deck.phase = "ended";
           render();
         }
-        advanceFrame(650 + (i * 1000) / plan.fps);
+        advanceFrame(650 + (i * 1000) / plan.fps, "output", i);
+        if (schedule.diagnostics) {
+          metrics.animationMs +=
+            performance.now() - animStart - (metrics.backgroundMs - beforeFlow);
+          if (i === schedule.count - 1) bus.postMessage({ stats: metrics });
+        }
         const n = i + 1;
-        document.getElementById("frame-number")!.style.backgroundColor =
+        tag.style.backgroundColor =
           "rgb(" +
           [n & 15, (n >> 4) & 15, (n >> 8) & 15]
             .map((x) => x * 16 + 7)

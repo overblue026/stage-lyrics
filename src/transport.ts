@@ -110,6 +110,10 @@ export class Transport {
     }
     this.emit();
   };
+  exporting = false;
+  hold = () => {
+    if (this.phase === "playing" || this.phase === "waiting") this.toggle(0);
+  };
   reset = () => {
     this.cancel();
     this.phase = "ready";
@@ -119,6 +123,7 @@ export class Transport {
     this.emit();
   };
   toggle = (delay: number) => {
+    if (this.exporting) return;
     if (this.phase === "waiting") {
       this.cancel();
       this.phase = "ready";
@@ -153,7 +158,7 @@ export class Transport {
     this.emit();
   };
   seek = (n: number) => {
-    if (!this.duration) return;
+    if (this.exporting || !this.duration) return;
     const t = clamp(n, 0, this.duration);
     this.seekId++;
     this.position = t;

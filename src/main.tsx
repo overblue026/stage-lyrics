@@ -1,3 +1,7 @@
+import { renderTrack } from "./export/encode";
+import { identify, automatic, autoLookup, incomplete } from "./matching";
+import { library, materialize, switchTrack, unloaded } from "./vault";
+import { initScale } from "./preferences";
 import { channel as stageChannel, type StageChannel } from "./channel";
 import { surface } from "./export/surface";
 import {
@@ -29,6 +33,8 @@ import {
   blank,
   accepts,
   type Kind,
+  cue,
+  type Cue,
   type Show,
   type Track,
   type Settings,
@@ -45,13 +51,15 @@ function fullscreen(win: Window) {
     ? d.exitFullscreen()
     : d.documentElement.requestFullscreen();
 }
-function App() {
-  const [show, set] = useState(initial);
+function App({ start }: { start: Show }) {
+  const [show, set] = useState(start);
+  const latest = useRef(show);
+  latest.current = show;
   const [admin, panel] = useState(false),
     [popup, detach] = useState<Window | null>(null);
   const [locked, lock] = useState(false),
     [black, blackout] = useState(false);
-  const [note, notify] = useState(""),
+  const [note, notify] = useState(library.warning),
     [busy, processing] = useState(false),
     [dirty, mark] = useState(false);
   const [aspect, ratio] = useState(innerWidth / innerHeight);
@@ -59,7 +67,58 @@ function App() {
   const current = show.tracks.findIndex((t) => t.id === show.selected);
   const track = show.tracks[current],
     s = { ...show.defaults, ...track.options };
-  const first = useRef(true);
+  const first = useRef(!library.restored);
+  const [storage, status] = useState(library.warning || "");
+  const saved = useRef<Show | undefined>(undefined);
+  useEffect(() => {
+    if (!library.available) return;
+    let done = false;
+    const persist = () => {
+      if (saved.current === show || done) return;
+      done = true;
+      status("正在保存…");
+      library
+        .save(show)
+        .then(() => {
+          saved.current = show;
+          if (latest.current === show) {
+            mark(false);
+            status("已自动保存");
+          }
+        })
+        .catch((e) => {
+          done = false;
+          status("保存失败");
+          notify("自动保存失败 · " + e.message);
+        });
+    };
+    const timer = setTimeout(persist, dirty ? 300 : 0);
+    const leave = () => {
+      if (document.hidden) persist();
+    };
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", leave);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [show]);
+  useEffect(() => {
+    if (!library.available) return;
+    const flush = async () => {
+      try {
+        await library.save(latest.current);
+        await call("closedReady");
+      } catch (e) {
+        notify("退出前保存失败 · " + String(e));
+        await call("closedReady", { failed: true }).catch(() => {});
+      }
+    };
+    (window as any).__libraryReady = true;
+    window.addEventListener("stage-save-exit", flush);
+    return () => window.removeEventListener("stage-save-exit", flush);
+  }, []);
   const open = useCallback(() => {
     panel(true);
     window.focus();
@@ -70,6 +129,7 @@ function App() {
     first.current = false;
   }, [
     track.id,
+    show.uid,
     track.media.audio?.url,
     track.media.audio?.error,
     track.media.audio?.url ? null : track.media.lyrics?.lines,
@@ -131,7 +191,7 @@ function App() {
       display.postMessage({
         job: {
           s,
-          track: { ...track, media: { ...track.media, audio: undefined } },
+          track: renderTrack(track, s),
           duration: deck.duration,
         },
       });
@@ -207,7 +267,15 @@ function App() {
     if (locked || busy || i < 0 || i >= show.tracks.length || i === current)
       return;
     notify("");
-    set({ ...show, selected: show.tracks[i].id });
+    if (!library.available) {
+      set({ ...show, selected: show.tracks[i].id });
+      return;
+    }
+    deck.hold();
+    void operation(async () => {
+      await library.save(show);
+      set(await switchTrack(show, show.tracks[i].id));
+    });
   }
   function move(delta: number) {
     const to = current + delta;
@@ -229,11 +297,10 @@ function App() {
       return;
     const tracks = show.tracks.filter((t) => track !== t);
     Object.values(track.media).forEach(dispose);
-    change({
-      ...show,
-      tracks,
-      selected: tracks[Math.min(current, tracks.length - 1)].id,
-    });
+    const selected = tracks[Math.min(current, tracks.length - 1)].id;
+    void operation(async () =>
+      change(await switchTrack({ ...show, tracks }, selected)),
+    );
   }
   async function operation(fn: () => Promise<void>) {
     if (locked || busy) return;
@@ -254,6 +321,82 @@ function App() {
       processing(false);
     }
   }
+  const generation = useRef(0);
+  const blocked = useRef(false);
+  blocked.current = busy || locked;
+  // Ignore late replies after switching shows, replacing audio, or manually
+  // editing the queried fields. A lookup never replaces a selected asset.
+  async function supplement(list: Track[], uid = show.uid, manual = false) {
+    if (!autoLookup()) return;
+    const generationId = ++generation.current;
+    let hits = 0;
+    for (const item of list) {
+      if (generation.current !== generationId || !autoLookup()) break;
+      if (!item.media.audio || !incomplete(item)) continue;
+      const result = await automatic(item).catch(() => undefined);
+      if (!result || result === item) continue;
+      const now = latest.current,
+        current = now.tracks.find((t) => t.id === item.id);
+      const unchanged =
+        current &&
+        current.media.audio === item.media.audio &&
+        current.title === item.title &&
+        current.artist === item.artist &&
+        current.album === item.album;
+      if (
+        !autoLookup() ||
+        generationId !== generation.current ||
+        blocked.current ||
+        now.uid !== uid ||
+        !unchanged ||
+        current.media.cover !== item.media.cover ||
+        current.media.lyrics !== item.media.lyrics
+      ) {
+        if (result.media.cover !== item.media.cover)
+          dispose(result.media.cover);
+        continue;
+      }
+      hits++;
+      set((prev) =>
+        prev.uid !== uid
+          ? prev
+          : {
+              ...prev,
+              tracks: prev.tracks.map((t) =>
+                t !== current
+                  ? t
+                  : {
+                      ...t,
+                      album: result.album,
+                      artist: result.artist,
+                      source: result.source,
+                      paths: {
+                        ...t.paths,
+                        ...(result.paths.cover
+                          ? { cover: result.paths.cover }
+                          : {}),
+                        ...(result.paths.lyrics
+                          ? { lyrics: result.paths.lyrics }
+                          : {}),
+                      },
+                      media: {
+                        ...t.media,
+                        ...(result.media.cover
+                          ? { cover: result.media.cover }
+                          : {}),
+                        ...(result.media.lyrics
+                          ? { lyrics: result.media.lyrics }
+                          : {}),
+                      },
+                    },
+              ),
+            },
+      );
+      mark(true);
+    }
+    if (manual && generationId === generation.current)
+      notify("已补全 " + hits + " 首 · 多个版本请手动核对");
+  }
   async function attach(k: Kind, file: File) {
     await operation(async () => {
       if (!accepts(k, file.name)) throw Error("文件扩展名不受支持");
@@ -263,23 +406,63 @@ function App() {
         k === "image" || k === "video"
           ? { ...track.options, backdrop: k }
           : track.options;
-      patch({
+      const next: Track = {
+        ...track,
         media: { ...track.media, [k]: { ...m, pending: true } },
         options,
         paths: {
           ...track.paths,
           [k]: (track.folder ? track.folder + "/" : "") + file.name,
         },
-        ...(k === "audio" && track.title.startsWith("新曲目 ")
-          ? { title: file.name.replace(/\.[^.]+$/, "") }
-          : {}),
-      });
-      notify("已载入 " + file.name + " · 保存后可随文件夹复制");
+        ...(k === "lyrics" ? { source: "本地歌词" } : {}),
+      };
+      const loaded = k === "audio" ? await identify(next) : next;
+      patch(loaded);
+      if (k === "audio") void supplement([loaded]);
+      notify("已载入 " + file.name);
+    });
+  }
+  function addMedia(files: File[], replace?: Cue["id"]) {
+    void operation(async () => {
+      const media = { ...track.media },
+        paths = { ...track.paths },
+        cues = track.cues?.slice() ?? [];
+      const created = [];
+      try {
+        for (const file of files) {
+          const kind = accepts("video", file.name) ? "video" : "image";
+          if (!accepts(kind, file.name))
+            throw Error("不支持的背景格式 · " + file.name);
+          const m = await readMedia(kind, file);
+          created.push(m);
+          const c = cue(kind),
+            i = cues.findIndex((item) => item.id === replace);
+          if (i < 0) cues.push(c);
+          else {
+            c.id = cues[i].id;
+            cues[i] = { ...cues[i], kind };
+          }
+          media[c.id] = { ...m, pending: true };
+          paths[c.id] = (track.folder ? track.folder + "/" : "") + file.name;
+        }
+      } catch (e) {
+        created.forEach(dispose);
+        throw e;
+      }
+      if (replace) dispose(track.media[replace]);
+      patch({ cues, media, paths });
+      notify("已载入 " + files.length + " 段背景");
     });
   }
   function restore(next: Show) {
     release(show);
-    set(next);
+    const imported = {
+      ...next,
+      name: next.dir?.name || "导入的演出",
+      uid: crypto.randomUUID(),
+    };
+    set(imported);
+    void supplement(imported.tracks, imported.uid);
     mark(false);
     notify("已载入 " + next.tracks.length + " 首歌曲");
   }
@@ -293,21 +476,81 @@ function App() {
     });
   }
   function folder() {
-    if (dirty && !confirm("打开新文件夹将舍弃未保存的修改，继续吗？")) return;
-    operation(async () => restore(await loadShow(await directory())));
-  }
-  function save() {
+    if (
+      !library.available &&
+      dirty &&
+      !confirm("打开新文件夹将舍弃未保存的修改，继续吗？")
+    )
+      return;
     operation(async () => {
-      const next = await saveShow(show, show.dir ?? (await directory()));
+      await library.save(show);
+      const imported = await loadShow(await directory());
+      for (const [i, song] of imported.tracks.entries())
+        imported.tracks[i] = await identify(
+          song,
+          !imported.base && !song.artist,
+        );
+      restore(imported);
+    });
+  }
+  function manage(op: string, value: string) {
+    return operation(async () => {
+      if (op === "clean") {
+        await library.save(show);
+        const bytes = await library.prune();
+        notify("已清理 " + (bytes / 1048576).toFixed(1) + " MB 未使用素材");
+        return;
+      }
+      deck.hold();
+      const next = await library.manage(show, op, value);
+      if (next.tracks !== show.tracks) release(show);
       set(next);
       mark(false);
-      notify("已保存至 " + next.dir?.name + " / playlist.json");
+      notify("当前演出 · " + next.name);
+    });
+  }
+  function save(copy = false) {
+    operation(async () => {
+      const folder = (!copy && show.dir) || (await directory());
+      const tracks: Track[] = [];
+      for (const t of show.tracks)
+        tracks.push(unloaded(t) ? await materialize(t) : t);
+      try {
+        if (tracks.some((t) => Object.values(t.media).some((m) => m?.error)))
+          throw Error("请先补齐缺失的素材");
+        const next = await saveShow(
+          {
+            ...show,
+            tracks,
+            dir: copy ? undefined : show.dir,
+            base: copy ? undefined : show.base,
+          },
+          folder,
+        );
+        if (!copy)
+          set({
+            ...next,
+            tracks: next.tracks.map((t, i) =>
+              tracks[i] === show.tracks[i]
+                ? t
+                : { ...t, media: show.tracks[i].media },
+            ),
+          });
+        mark(false);
+        notify("已保存至 " + next.dir?.name + " / playlist.json");
+      } finally {
+        tracks.forEach((t, i) => {
+          if (t !== show.tracks[i]) Object.values(t.media).forEach(dispose);
+        });
+      }
     });
   }
   function importList(f: File) {
     if (dirty && !confirm("导入会替换当前配置，继续吗？")) return;
     operation(async () => {
-      restore(await loadShow(show.dir, await f.text(), show));
+      await library.save(show);
+      const imported = await loadShow(show.dir, await f.text(), show);
+      restore(await switchTrack(imported, imported.selected));
       mark(true);
     });
   }
@@ -433,11 +676,15 @@ function App() {
             tune,
             patch,
             attach,
+            addMedia,
+            batch: () => void supplement(show.tracks, show.uid, true),
             action,
             folder,
             importList,
             exportList,
             save,
+            manage,
+            storage,
             notify,
             note,
             dual,
@@ -457,4 +704,13 @@ function App() {
 const query = new URLSearchParams(window.__stageIOS?.route || location.search);
 const channel = query.get("surface");
 if (channel) surface(channel, query.has("external"));
-else createRoot(document.getElementById("root")!).render(<App />);
+else {
+  initScale();
+  void library
+    .start()
+    .then((start) =>
+      createRoot(document.getElementById("root")!).render(
+        <App start={start} />,
+      ),
+    );
+}

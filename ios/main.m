@@ -1,3 +1,5 @@
+#import <PhotosUI/PhotosUI.h>
+#import "Library.h"
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -5,7 +7,7 @@
 #import "StageFiles.h"
 #import "StageWriter.h"
 
-@interface StageController : UIViewController <WKNavigationDelegate,WKUIDelegate,UIDocumentPickerDelegate,WKScriptMessageHandlerWithReply>
+@interface StageController : UIViewController <WKNavigationDelegate,WKUIDelegate,PHPickerViewControllerDelegate,UIDocumentPickerDelegate,WKScriptMessageHandlerWithReply>
 @end
 
 // WKUserContentController retains message handlers. Keep the controller weak
@@ -31,7 +33,7 @@ static NSURL *entry(void){return [NSBundle.mainBundle URLForResource:@"index" wi
     NSString *_renderKey,*_externalKey;
     StageFiles *_files;
     StageWriter *_writer;
-    SLReply _folder,_pending;
+    SLReply _folder,_pending,_photos;
     NSInteger _index;
     int _width,_height;
     UIWindow *_display;
@@ -62,7 +64,7 @@ static NSURL *entry(void){return [NSBundle.mainBundle URLForResource:@"index" wi
     [cfg.userContentController addScriptMessageHandlerWithReply:bridge contentWorld:WKContentWorld.pageWorld name:@"stage"];
     // The only variable in this script is a validated UUID with a fixed route.
     NSString *source=[NSString stringWithFormat:
-        @"window.__stageIOS={route:'%@',invoke:async(name,data)=>{try{return await window.webkit.messageHandlers.stage.postMessage({name,json:JSON.stringify(data)})}catch(e){throw new Error(e?.message||String(e))}}};"
+        @"window.__stageIOS={library:true,route:'%@',invoke:async(name,data)=>{try{return await window.webkit.messageHandlers.stage.postMessage({name,json:JSON.stringify(data)})}catch(e){throw new Error(e?.message||String(e))}}};"
          "if(!crypto.randomUUID)crypto.randomUUID=()=>('10000000-1000-4000-8000-100000000000').replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));",route];
     [cfg.userContentController addUserScript:[[WKUserScript alloc]initWithSource:source injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     WKWebView *web=[[WKWebView alloc]initWithFrame:rect configuration:cfg];
@@ -93,6 +95,54 @@ static NSURL *entry(void){return [NSBundle.mainBundle URLForResource:@"index" wi
         [self acknowledge:@"离屏舞台已中断，请降低分辨率"];
         [self relay:_control key:_renderKey message:@"{\"error\":\"离屏舞台已中断，请降低分辨率\"}" reply:nil];
     }else if(web==_external){[self dropDisplay];}
+}
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    SLReply reply=_photos;_photos=nil;
+    if(!reply)return;
+    if(!results.count){reply(@[],nil);return;}
+    NSURL *tmp=[_files.work URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    NSError *err=nil;
+    if(![NSFileManager.defaultManager createDirectoryAtURL:tmp withIntermediateDirectories:YES attributes:nil error:&err]){
+        reply(nil,err.localizedDescription);return;
+    }
+    // Providers may remove their file as soon as the completion handler returns.
+    // Copy serially to avoid loading an entire photo collection into RAM.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        NSMutableArray *items=[NSMutableArray array];
+        for(PHPickerResult *result in results){
+            NSItemProvider *p=result.itemProvider;
+            NSString *type=[p hasItemConformingToTypeIdentifier:UTTypeMovie.identifier]?UTTypeMovie.identifier:UTTypeImage.identifier;
+            for(NSString *uti in p.registeredTypeIdentifiers){
+                if([[UTType typeWithIdentifier:uti] conformsToType:[UTType typeWithIdentifier:type]]){type=uti;break;}
+            }
+            dispatch_semaphore_t wait=dispatch_semaphore_create(0);
+            __block NSString *problem=nil;
+            [p loadFileRepresentationForTypeIdentifier:type completionHandler:^(NSURL *source,NSError *error){
+                @autoreleasepool {
+                    NSString *ext=source.pathExtension.lowercaseString;
+                    if(!ext.length)ext=[UTType typeWithIdentifier:type].preferredFilenameExtension;
+                    BOOL convert=[@[@"heic",@"heif",@"tif",@"tiff",@"bmp"] containsObject:ext?:@""];
+                    NSString *name=[NSString stringWithFormat:@"%@.%@",NSUUID.UUID.UUIDString,convert?@"jpg":ext];
+                    NSURL *dest=[tmp URLByAppendingPathComponent:name];
+                    NSError *failure=nil;
+                    BOOL ok=NO;
+                    if(source){
+                        if(convert){
+                            UIImage *image=[UIImage imageWithContentsOfFile:source.path];
+                            if(image)ok=[UIImageJPEGRepresentation(image,0.96) writeToURL:dest options:0 error:&failure];
+                        }else ok=[NSFileManager.defaultManager copyItemAtURL:source toURL:dest error:&failure];
+                    }
+                    if(!ok)problem=error.localizedDescription?:failure.localizedDescription?:@"无法读取照片，请先下载 iCloud 原件";
+                    else [items addObject:@{@"path":name,@"name":[(p.suggestedName?:source.lastPathComponent).stringByDeletingPathExtension stringByAppendingPathExtension:dest.pathExtension]}];
+                    dispatch_semaphore_signal(wait);
+                }
+            }];
+            dispatch_semaphore_wait(wait,DISPATCH_TIME_FOREVER);
+            if(problem){[NSFileManager.defaultManager removeItemAtURL:tmp error:NULL];reply(nil,problem);return;}
+        }
+        reply(@{@"folder":[self->_files grantPicked:tmp],@"items":items},nil);
+    });
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     if(!_folder)return;
@@ -192,7 +242,20 @@ static NSURL *entry(void){return [NSBundle.mainBundle URLForResource:@"index" wi
         [self captureFrame:_index retries:12];reply(nil,nil);return;
     }
     if(web!=_control){reply(nil,@"仅控制台可以访问文件");return;}
-    if([op isEqual:@"folder"]){
+    if([op isEqual:@"lookup"]){[SLLibrary lookup:d[@"url"] reply:reply];return;}
+    if([op isEqual:@"photos"]){
+        if(_photos||self.presentedViewController){reply(nil,@"请先完成当前选择");return;}
+        PHPickerConfiguration *cfg=[PHPickerConfiguration new];
+        cfg.selectionLimit=[d[@"multiple"] boolValue]?0:1;
+        cfg.selection=PHPickerConfigurationSelectionOrdered;
+        cfg.preferredAssetRepresentationMode=PHPickerConfigurationAssetRepresentationModeCurrent;
+        cfg.filter=[d[@"mode"] isEqual:@"video"]?PHPickerFilter.videosFilter:
+          [d[@"mode"] isEqual:@"mixed"]?[PHPickerFilter anyFilterMatchingSubfilters:@[PHPickerFilter.imagesFilter,PHPickerFilter.videosFilter]]:PHPickerFilter.imagesFilter;
+        _photos=[reply copy];
+        PHPickerViewController *picker=[[PHPickerViewController alloc]initWithConfiguration:cfg];
+        picker.delegate=self;
+        [self presentViewController:picker animated:YES completion:nil];
+    }else if([op isEqual:@"folder"]){
         if(_folder||self.presentedViewController){reply(nil,@"请先完成当前选择");return;}
         _folder=[reply copy];
         UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[UTTypeFolder] asCopy:NO];

@@ -68,6 +68,9 @@ function guarded<T>(job: Promise<T>, signal: AbortSignal, ms = 30000) {
 export async function movie(t: Track, s: Settings) {
   const file = t.media.video?.file;
   if (s.backdrop !== "video" || !file) return;
+  return openVideo(file);
+}
+export async function openVideo(file: File) {
   if (ios) return iosMovie(file);
   const input = new Input({
     source: new BlobSource(file),
@@ -82,9 +85,10 @@ export async function movie(t: Track, s: Settings) {
     const sink = new CanvasSink(track, { poolSize: 3 });
     const stamp = (seconds: number) => origin + (seconds % length);
     return {
+      length,
       at: async (seconds: number) =>
         (await sink.getCanvas(stamp(seconds)))?.canvas,
-      frames: (plan: Plan, count: number) =>
+      frames: (plan: Pick<Plan, "from" | "fps">, count: number) =>
         sink.canvasesAtTimestamps(
           (function* () {
             for (let i = 0; i < count; i++)
@@ -122,18 +126,23 @@ function audioChunk(
   count: number,
   plan: Plan,
   gain: number,
+  reuse?: AudioBuffer,
 ) {
-  const chunk = new AudioBuffer({
-    length: count,
-    numberOfChannels: pcm.numberOfChannels,
-    sampleRate: rate,
-  });
+  const chunk =
+    reuse?.length === count
+      ? reuse
+      : new AudioBuffer({
+          length: count,
+          numberOfChannels: pcm.numberOfChannels,
+          sampleRate: rate,
+        });
   const start = Math.round(plan.from * rate) + at,
     end = Math.min(pcm.length, Math.round(plan.to * rate), start + count);
-  if (start >= end) return chunk;
   for (let c = 0; c < pcm.numberOfChannels; c++) {
     const data = chunk.getChannelData(c);
-    pcm.copyFromChannel(data.subarray(0, end - start), c, start);
+    if (end - start < count) data.fill(0);
+    if (start < end)
+      pcm.copyFromChannel(data.subarray(0, end - start), c, start);
     if (gain !== 1) for (let i = 0; i < data.length; i++) data[i] *= gain;
   }
   return chunk;
@@ -212,17 +221,31 @@ async function phoneAudio(
   report: Report,
 ) {
   const total = Math.round((p.to - p.from + p.tail) * rate);
+  const audio = new Int16Array(rate * 2);
+  const buffer = new AudioBuffer({
+    length: rate,
+    numberOfChannels: pcm.numberOfChannels,
+    sampleRate: rate,
+  });
   for (let pos = 0; pos < total; pos += rate) {
     signal.throwIfAborted();
-    const part = audioChunk(pcm, pos, Math.min(rate, total - pos), p, gain);
+    const part = audioChunk(
+      pcm,
+      pos,
+      Math.min(rate, total - pos),
+      p,
+      gain,
+      buffer,
+    );
     const l = part.getChannelData(0),
       r = part.numberOfChannels === 1 ? l : part.getChannelData(1);
-    const audio = new Int16Array(part.length * 2);
     for (let j = 0; j < l.length; j++) {
       audio[2 * j] = Math.round(clamp(l[j], -1, 1) * 32767);
       audio[2 * j + 1] = Math.round(clamp(r[j], -1, 1) * 32767);
     }
-    await call("pcm", { bytes: to64(new Uint8Array(audio.buffer)) });
+    await call("pcm", {
+      bytes: to64(new Uint8Array(audio.buffer, 0, part.length * 4)),
+    });
     report(
       0,
       "准备音轨 · " + Math.round(((pos + part.length) * 100) / total) + "%",
@@ -230,6 +253,42 @@ async function phoneAudio(
   }
 }
 
+// The stage never plays the audio, reads lyric files or opens the library.
+export function renderTrack(t: Track, s: Settings) {
+  const media: Track["media"] = {};
+  if (t.media.lyrics?.lines) media.lyrics = { lines: t.media.lyrics.lines };
+  const used = new Set<keyof Track["media"]>();
+  const hasBackground =
+    s.backdrop === "solid" ||
+    (s.backdrop === "sequence" && t.cues?.length) ||
+    ((s.backdrop === "video" || s.backdrop === "image") &&
+      t.media[s.backdrop]?.file);
+  if (s.showCover || !hasBackground) used.add("cover");
+  if (s.backdrop === "video" || s.backdrop === "image") used.add(s.backdrop);
+  if (s.backdrop === "sequence")
+    for (const cue of t.cues ?? []) used.add(cue.id);
+  for (const id of used) {
+    const m = t.media[id];
+    if (!m) continue;
+    media[id] = {
+      file: m.file,
+      url: m.file ? undefined : m.url,
+      animated: m.animated,
+    };
+  }
+  return {
+    ...t,
+    paths: {},
+    options: {},
+    media,
+    cues: s.backdrop === "sequence" ? t.cues : undefined,
+  };
+}
+declare global {
+  interface Window {
+    __stageStats?: Record<string, number>;
+  }
+}
 export async function encode(
   track: Track,
   s: Settings,
@@ -250,6 +309,13 @@ export async function encode(
   if (!selected) {
     throw new DOMException("取消", "AbortError");
   }
+  const startedAt = performance.now();
+  let diagnostics = false;
+  try {
+    diagnostics = localStorage.getItem("stage21.diagnostics") === "true";
+  } catch {}
+  const stats: Record<string, number> = {};
+  if (diagnostics) window.__stageStats = undefined;
   const bus = channel(key);
   const output = selected.output;
   let committed = false,
@@ -265,37 +331,49 @@ export async function encode(
       return;
     }
     if (typeof VideoFrame !== "undefined" && d.frame instanceof VideoFrame) {
-      if (receive) receive(d.frame);
-      else d.frame.close();
+      if (receive && !signal.aborted) {
+        const done = receive;
+        receive = undefined;
+        done(d.frame);
+      } else d.frame.close();
     }
   };
   window.addEventListener("message", input);
   try {
     signal.throwIfAborted();
     report(0, "准备本地素材");
-    const pcm =
+    let pcm =
       plan.sound && track.media.audio?.file
         ? await guarded(decode(track.media.audio.file), signal, 90000)
         : undefined;
     if (!mobile) pipeline = await desktopOutput(plan, pcm, output);
-    if (mobile && pcm)
+    if (mobile && pcm) {
       await phoneAudio(pcm, plan, s.volume / 100, signal, report);
+      pcm = undefined;
+    }
+    signal.throwIfAborted();
+    const prepared = performance.now();
     const ready = new Promise<void>((resolve, reject) => {
       fail = reject;
       bus.onmessage = ({ data }) => {
         if (data.boot)
           bus.postMessage({
             job: {
-              track: { ...track, media: { ...track.media, audio: undefined } },
+              track: renderTrack(track, s),
+              diagnostics,
+              workAhead: mobile || !!pipeline?.hw,
               s,
               duration,
               plan,
             },
           });
+        if (data.stats && diagnostics) Object.assign(stats, data.stats);
         if (data.ready) resolve();
         if (data.error) fail?.(Error(data.error));
       };
     });
+    // A decoder can report failure while the native window is still opening.
+    void ready.catch(() => {});
     started = true;
     const mode = await guarded(
       call("openSurface", {
@@ -310,6 +388,7 @@ export async function encode(
     );
     await guarded(ready, signal, ios ? 180000 : 30000);
     const t0 = performance.now();
+    let buffer: AudioBuffer | undefined;
     let next = 0,
       reported = -Infinity,
       previewed = -Infinity;
@@ -332,18 +411,19 @@ export async function encode(
       const videoFrame = await guarded(wait, signal, i === 0 ? 45000 : 20000);
       receive = undefined;
       if (pipeline && videoFrame) {
-        if (performance.now() - previewed > 800 || i === count - 1) {
-          previewed = performance.now();
-          thumbnail?.(videoFrame);
-        }
-        const sample = new VideoSample(videoFrame, {
-          timestamp: tick,
-          duration: Math.min(1 / fps, length - tick),
-        });
+        let sample: VideoSample | undefined;
         try {
+          if (performance.now() - previewed > 800 || i === count - 1) {
+            previewed = performance.now();
+            thumbnail?.(videoFrame);
+          }
+          sample = new VideoSample(videoFrame, {
+            timestamp: tick,
+            duration: Math.min(1 / fps, length - tick),
+          });
           await guarded(pipeline.video.add(sample), signal);
         } finally {
-          sample.close();
+          sample?.close();
           videoFrame.close();
         }
         if (
@@ -352,13 +432,17 @@ export async function encode(
           (i % Math.ceil(fps / 4) === 0 || i === count - 1)
         ) {
           const until = Math.round(Math.min((i + 1) / fps, length) * rate);
-          if (until > next)
-            await guarded(
-              pipeline.audio.add(
-                audioChunk(pcm, next, until - next, plan, s.volume / 100),
-              ),
-              signal,
+          if (until > next) {
+            buffer = audioChunk(
+              pcm,
+              next,
+              until - next,
+              plan,
+              s.volume / 100,
+              buffer,
             );
+            await guarded(pipeline.audio.add(buffer), signal);
+          }
           next = until;
         }
       }
@@ -371,19 +455,47 @@ export async function encode(
           step +
             " · " +
             speed.toFixed(1) +
-            " fps · 剩余约 " +
+            " fps · " +
+            (speed / fps).toFixed(2) +
+            "× · 剩余约 " +
             Math.ceil((count - 1 - i) / speed) +
             " 秒",
           from + tick,
         );
       }
     }
+    const captured = performance.now();
     report(99, "封装并保存视频");
     if (pipeline) await guarded(pipeline.out.finalize(), signal, 120000);
     signal.throwIfAborted();
     await call("commit", { output });
     committed = true;
-    return String(selected.name);
+    const finished = performance.now(),
+      ms = finished - startedAt;
+    if (diagnostics) {
+      Object.assign(stats, {
+        prepareMs: prepared - startedAt,
+        stageMs: t0 - prepared,
+        captureEncodeMs: Math.max(
+          0,
+          captured - t0 - (stats.animationMs || 0) - (stats.backgroundMs || 0),
+        ),
+        saveMs: finished - captured,
+        totalMs: ms,
+        fps: (count * 1000) / ms,
+        realtime: (length * 1000) / ms,
+      });
+      window.__stageStats = stats;
+      console.info("Stage Lyrics export", stats);
+    }
+    return (
+      String(selected.name) +
+      " · 共用时 " +
+      (ms / 1000).toFixed(1) +
+      " 秒 · " +
+      ((length * 1000) / ms).toFixed(2) +
+      "×"
+    );
   } finally {
     if (pipeline?.out.state === "started")
       void pipeline.out.cancel().catch(() => {});

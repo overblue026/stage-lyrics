@@ -1,0 +1,14 @@
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word">
+<head><metadata><ttm:agent type="person" xml:id="v1"/><ttm:agent type="other" xml:id="v2"/></metadata></head>
+<body dur="0:16.000"><div>
+<p begin="0:00.100" end="0:04.100" ttm:agent="v1" itunes:key="L1">
+<span begin="0:00.100" end="0:00.200">主</span><span begin="0:00.200" end="0:00.300">声</span><span begin="0:00.300" end="0:04.100">部</span>
+<span ttm:role="x-bg" begin="0:00.750" end="0:03.940"><span begin="0:00.750" end="0:02.350">和</span><span begin="0:02.350" end="0:03.940">声</span></span></p>
+<p begin="0:04.100" end="0:04.700" ttm:agent="v2" itunes:key="L2">
+<span begin="0:04.100" end="0:04.190">一</span><span begin="0:04.190" end="0:04.300">二</span><span begin="0:04.300" end="0:04.440">三</span><span begin="0:04.440" end="0:04.700">四</span></p>
+<p begin="0:04.700" end="0:05.300" ttm:agent="v1" itunes:key="L3">
+<span begin="0:04.700" end="0:04.920">换</span><span begin="0:04.920" end="0:05.300">行</span></p>
+<p begin="0:12.400" end="0:15.800" ttm:agent="v2" itunes:key="L4">
+<span begin="0:12.400" end="0:12.710">结</span><span begin="0:12.710" end="0:15.800">尾</span>
+<span ttm:role="x-bg" begin="0:12.800" end="0:15.750"><span begin="0:12.800" end="0:13.350">背</span><span begin="0:13.350" end="0:13.940">景</span><span begin="0:13.940" end="0:14.720">和</span><span begin="0:14.720" end="0:15.750">声</span></span></p>
+</div></body></tt>

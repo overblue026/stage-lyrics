@@ -1,3 +1,4 @@
+#import "Library.h"
 #import "StageFiles.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -18,6 +19,8 @@ static NSError *failure(NSString *message) {
     dispatch_queue_t _io;
     NSURL *_documents;
     NSString *_videoName;
+    SLLibrary *_library;
+    NSMutableSet *_picked;
 }
 - (instancetype)init {
     if ((self=[super init])) {
@@ -26,6 +29,7 @@ static NSError *failure(NSString *message) {
         _work=[_fm.temporaryDirectory URLByAppendingPathComponent:identifier() isDirectory:YES];
         [_fm createDirectoryAtURL:_work withIntermediateDirectories:YES attributes:nil error:NULL];
         _roots=[NSMutableDictionary dictionary];
+        _library=[SLLibrary new];_picked=[NSMutableSet set];
         _destinations=[NSMutableDictionary dictionary];
         _io=dispatch_queue_create("stage.files", DISPATCH_QUEUE_SERIAL);
     }
@@ -40,6 +44,11 @@ static NSError *failure(NSString *message) {
     NSString *key=identifier();
     @synchronized(_roots){_roots[key]=folder;}
     return @{@"root":key,@"name":folder.lastPathComponent};
+}
+- (NSDictionary *)grantPicked:(NSURL *)folder {
+    NSDictionary *info=[self grant:folder];
+    @synchronized(_roots){[_picked addObject:info[@"root"]];}
+    return info;
 }
 - (NSURL *)resolve:(NSDictionary *)data error:(NSError **)error {
     NSURL *url;
@@ -81,6 +90,18 @@ static NSError *failure(NSString *message) {
     });
 }
 - (id)operation:(NSString *)op data:(NSDictionary *)d error:(NSError **)error {
+    if([op isEqual:@"library"])return [_library operation:d error:error];
+    if([op isEqual:@"releasePhotos"]){
+        @synchronized(_roots) {
+            NSString *key=d[@"root"];
+            if([_picked containsObject:key]){
+                NSURL *url=_roots[key];[url stopAccessingSecurityScopedResource];
+                [_roots removeObjectForKey:key];[_picked removeObject:key];
+                [_fm removeItemAtURL:url error:NULL];
+            }
+        }
+        return nil;
+    }
     NSString *output=d[@"output"];
     if ([op isEqual:@"destination"]) {
         NSString *name=d[@"name"];
@@ -161,7 +182,7 @@ static NSError *failure(NSString *message) {
         return [bytes base64EncodedStringWithOptions:0];
     }
     if([op isEqual:@"writing"]){
-        NSSet *allowed=[NSSet setWithArray:[@"mp3 m4a wav flac ogg aac opus ttml lrc yrc xml eslrc jpg jpeg png webp avif webm mp4 m4v" componentsSeparatedByString:@" "]];
+        NSSet *allowed=[NSSet setWithArray:[@"mp3 m4a wav flac ogg aac opus ttml lrc yrc xml eslrc jpg jpeg png webp avif gif apng mov webm mp4 m4v" componentsSeparatedByString:@" "]];
         if(![url.lastPathComponent isEqual:@"playlist.json"] && ![allowed containsObject:url.pathExtension.lowercaseString]){
             *error=failure(@"不支持此素材类型");return nil;
         }

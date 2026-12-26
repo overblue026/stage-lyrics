@@ -19,7 +19,7 @@
   color: #f9f6ff;
   border-radius: 18px;
   overflow: hidden;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui, 1));
 }
 .canvasEdit[open] {
   display: grid;
@@ -45,7 +45,7 @@
   overflow: auto;
 }
 .canvasEdit strong {
-  font-size: 16px;
+  font-size: calc(16px * var(--ui, 1));
   margin-right: auto;
   white-space: nowrap;
 }
@@ -158,7 +158,7 @@
   border-left: 1px solid #ffffff14;
 }
 .canvasEdit aside p {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   color: #aaa6b7;
   line-height: 1.7;
 }
@@ -170,7 +170,7 @@
 .canvasEdit label {
   min-height: 34px;
   color: #d0cedd;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
 }
 .canvasEdit input {
   accent-color: #c4aeff;
@@ -187,7 +187,7 @@
 .switches button,
 .modes button {
   flex: 1;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
 }
 .modes {
   flex-wrap: wrap;

@@ -57,3 +57,19 @@ STAGE_HEIGHT=2160 STAGE_LENGTH=0.15 STAGE_ONLY=1 npm run test:export
 ## 产物检查
 
 同时构建 Windows 和 Android 客户端后，运行 `python3 scripts/verify.py`（Python 3.11+）检查归档完整性、Windows x64 可执行文件头、APK 内的类、两个客户端所含的舞台资源与许可是否匹配。输出是两个发行包的 SHA-256 值。手机界面测试使用 Chromium 竖屏视口和模拟的编码能力响应，设备验证仍需以上真机步骤。
+
+## 2.1 导出验证与故障定位
+
+先构建 2.1 和基准版本 `93b4115`。比较时使用相同的操作系统、字体、资源、编码器、缩放和显示环境。应用无需开启诊断即可导出。
+
+```sh
+npm run test:library
+STAGE_BASE=/path/to/base/dist/index.html npm run test:compare
+npm run test:bench
+SCENES=flow FPS=24 HEIGHTS=480 CLIP=132 RUNS=1 npm run test:bench
+```
+
+- 曲库测试用本机生成的测试音视频和模拟曲库响应，覆盖曲单恢复、自动暂停、素材去重、混排与淡化、APNG 和 WebP 定位、匹配隐私。需要支持 libwebp_anim 和 VP9 的 FFmpeg。
+- 对照测试使用相同的逐帧时钟，在原始画面进入编码器前核对输出顺序、活动行、遮罩、流体像素以及一段完整画面的截图。固定浏览器原生动画的壁钟速率，在每次采样后等到布局和绘制完成，再发送下一帧。自带压力素材覆盖快速换行、延音、和声、间奏和无 Worker 的路径。
+- 性能测试默认使用 0.2 秒短片，先预热一次，再测试三次取中位数。短片包含创建窗口等固定成本。可设置 `CLIP`（秒）、`FPS`、`HEIGHTS`、`SCENES=flow,image,solid,video`、`PRECISE=1` 和 `RUNS`。比较基准版本时在该工作树运行同一份 `test/bench.mjs`。测试日志的 ms 从点击到显示成功，peak 是每 200 毫秒采样的最大单进程工作集，单位 KiB。仅在单组测试中使用 `BENCH_SAVE` 指定全新文件路径保存成片。
+- 在控制台页面将 `localStorage["stage21.diagnostics"]` 设为 `"true"` 可查看下一次成功导出的 `window.__stageStats`。设回 `"false"` 关闭。应用总时间从选定输出位置至保存完成。阶段计时包含准备、舞台初始化、背景阻塞、动画计算、画面获取与编码等待，以及最终保存。预热计入初始化，Worker 时间与渲染重叠，画面获取和编码等待取逐帧总时间扣除动画和背景的差值。该值还包括进程通信和调度。

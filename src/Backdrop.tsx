@@ -1,8 +1,11 @@
-import { controlled, subscribeFrame } from "./frames";
+import { TimedMedia } from "./TimedMedia";
+import type { Transport } from "./transport";
+import { cacheFlow } from "./flowCache";
+import { controlled, liveFrames } from "./frames";
 import { useEffect, useRef, useState } from "react";
 import { type Settings, type Track, preset } from "./library";
 
-import { backdropPalette, paintFlow, gold, rain, type RGB } from "./flow";
+import { backdropPalette, paintFlow, rain, type RGB } from "./flow";
 // A small texture is enough for the large, defocused moving pools of colour.
 function Flow({ palette, speed }: { palette: RGB[]; speed: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -14,10 +17,8 @@ function Flow({ palette, speed }: { palette: RGB[]; speed: number }) {
     if (!g) return;
     const frame = g.createImageData(c.width, c.height);
     let last = 0,
-      t = 0,
-      raf = 0;
+      t = 0;
     const draw = (now: number) => {
-      raf = requestAnimationFrame(draw);
       if (
         c.ownerDocument.documentElement.classList.contains("encoding") ||
         (last && now - last < 50)
@@ -32,29 +33,38 @@ function Flow({ palette, speed }: { palette: RGB[]; speed: number }) {
       paintFlow(g, frame, palette, t);
     };
     if (controlled()) {
-      paintFlow(g, frame, palette, 0);
-      return subscribeFrame((ms) =>
-        paintFlow(g, frame, palette, (ms * 0.00022 * rate.current) / 100),
-      );
+      return cacheFlow(g, frame, palette, rate.current);
     }
     draw(performance.now());
-    return () => cancelAnimationFrame(raf);
+    return liveFrames(c, draw);
   }, [palette]);
   return <canvas className="flow" ref={ref} width={108} height={68} />;
 }
 export function Backdrop({
   track: t,
+  deck,
   s,
   onError,
 }: {
   track: Track;
+  deck: Transport;
   s: Settings;
   onError: (message: string) => void;
 }) {
-  const [palette, set] = useState(gold);
+  const [palette, set] = useState(() => backdropPalette(t));
   const art = t.media.cover?.url;
   const built = preset(t);
+  const src =
+    s.backdrop === "video"
+      ? t.media.video?.url
+      : s.backdrop === "image"
+        ? t.media.image?.url
+        : undefined;
+  const [bad, failed] = useState("");
+  const sequence = s.backdrop === "sequence" && !!t.cues?.length;
+  const flow = !sequence && s.backdrop !== "solid" && (!src || src === bad);
   useEffect(() => {
+    if (!flow || controlled()) return;
     if (!art || art === built?.art) {
       set(backdropPalette(t));
       return;
@@ -71,15 +81,7 @@ export function Backdrop({
     return () => {
       img.onload = null;
     };
-  }, [art, built]);
-  const src =
-    s.backdrop === "video"
-      ? t.media.video?.url
-      : s.backdrop === "image"
-        ? t.media.image?.url
-        : undefined;
-  const [bad, failed] = useState("");
-  const flow = s.backdrop !== "solid" && (!src || src === bad);
+  }, [art, built, flow]);
   return (
     <div className="backdrop">
       <div
@@ -95,6 +97,13 @@ export function Backdrop({
       >
         {flow ? (
           <Flow palette={palette} speed={s.flow} />
+        ) : sequence ? (
+          <TimedMedia
+            track={t}
+            deck={deck}
+            onError={onError}
+            repeat={s.repeatCues}
+          />
         ) : s.backdrop === "video" ? (
           controlled() ? (
             <canvas
@@ -122,6 +131,13 @@ export function Backdrop({
               }}
             />
           )
+        ) : s.backdrop === "image" && t.media.image?.animated ? (
+          <TimedMedia
+            media={t.media.image}
+            fit={s.fit === "contain" ? "contain" : "cover"}
+            deck={deck}
+            onError={onError}
+          />
         ) : s.backdrop === "image" ? (
           <img
             src={src}

@@ -6,7 +6,7 @@ import {
   fit,
   keyFor,
 } from "./geometry";
-import { controlled, subscribeFrame } from "./frames";
+import { controlled, subscribeFrame, liveFrames } from "./frames";
 import { stageLayout } from "./layout";
 import {
   useEffect,
@@ -20,6 +20,7 @@ import { LyricPlayer } from "@applemusic-like-lyrics/core";
 import type { LyricLine } from "@applemusic-like-lyrics/lyric";
 import { clamp, clock, type Settings, type Track } from "./library";
 import type { Transport } from "./transport";
+import { TimedMedia } from "./TimedMedia";
 import { Backdrop } from "./Backdrop";
 import { Music2 } from "lucide-react";
 import "@applemusic-like-lyrics/core/style.css";
@@ -107,7 +108,6 @@ function Lyrics({
     p.setAlignPosition(0.5);
     p.setAlwaysPostpositionBackground(true);
     let last = controlled() ? 0 : performance.now(),
-      tick = 0,
       seek = -1,
       // A freshly mounted AMLL player is paused, even when the transport
       // already runs (export, live layout edit or a newly attached display).
@@ -115,12 +115,6 @@ function Lyrics({
       lastTime = -1,
       prevOffset = 0;
     const frame = (now: number) => {
-      if (root.ownerDocument.documentElement.classList.contains("encoding")) {
-        last = now;
-        seek = -1;
-        tick = requestAnimationFrame(frame);
-        return;
-      }
       const time = Math.max(0, deck.now() * 1000 + offset.current);
       const jump = seek !== deck.seekId || prevOffset !== offset.current;
       const run = deck.phase === "playing";
@@ -135,13 +129,10 @@ function Lyrics({
       prevOffset = offset.current;
       p.update(clamp(now - last, 0, 80));
       last = now;
-      if (!controlled()) tick = requestAnimationFrame(frame);
     };
-    const off = subscribeFrame(frame);
-    if (!controlled()) tick = requestAnimationFrame(frame);
+    const off = controlled() ? subscribeFrame(frame) : liveFrames(root, frame);
     return () => {
       off();
-      cancelAnimationFrame(tick);
       p.dispose();
       root.replaceChildren();
       player.current = null;
@@ -194,33 +185,40 @@ export function Progress({
       input = slider.current!;
     const a = node.querySelector("time"),
       b = node.querySelector("time:last-child");
-    let frame = 0,
-      value = -1;
+    let value = -1,
+      prev = -1,
+      total = -1,
+      remaining = -1;
     const update = () => {
       const pos = deck.now(),
         length = deck.duration;
       const pct = length ? pos / length : 0;
-      if (value !== pct || value === 0) {
+      if (value !== pct || total !== Math.floor(length)) {
         value = pct;
         input.value = String(pct * 10000);
         node.style.setProperty("--played", pct * 100 + "%");
-        if (a && b) {
-          a.textContent = clock(pos);
+        const second = Math.floor(pos),
+          end = Math.floor(length),
+          right = studio ? end : Math.floor(length - pos);
+        if (a && prev !== second) a.textContent = clock(pos);
+        if (b && remaining !== right)
           b.textContent = studio ? clock(length) : "−" + clock(length - pos);
-        }
-        input.setAttribute(
-          "aria-valuetext",
-          clock(pos) + " / " + clock(length),
-        );
+        if (prev !== second || total !== end)
+          input.setAttribute(
+            "aria-valuetext",
+            clock(pos) + " / " + clock(length),
+          );
+        prev = second;
+        total = end;
+        remaining = right;
       }
-      if (!controlled()) frame = requestAnimationFrame(update);
     };
     update();
-    const off = subscribeFrame(update);
-    return () => {
-      off();
-      cancelAnimationFrame(frame);
-    };
+    return controlled()
+      ? subscribeFrame((_, step) => {
+          if (step.paint) update();
+        })
+      : liveFrames(node, update);
   }, [deck, studio, s.times, deck.duration]);
   return (
     <div
@@ -402,7 +400,7 @@ export function Stage({
       }}
       style={props}
     >
-      <Backdrop track={track} s={s} onError={onError} />
+      <Backdrop deck={deck} track={track} s={s} onError={onError} />
       {cover && (
         <div
           className="album"
@@ -422,7 +420,13 @@ export function Stage({
             aria-label="点击封面播放或暂停"
             onClick={() => deck.toggle(s.delay)}
           >
-            {track.media.cover?.url ? (
+            {track.media.cover?.animated ? (
+              <TimedMedia
+                deck={deck}
+                media={track.media.cover}
+                onError={onError}
+              />
+            ) : track.media.cover?.url ? (
               <img
                 draggable="false"
                 alt={track.title}

@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.overblue026.stagelyrics" android:versionCode="20000" android:versionName="2.0.0">
+    package="io.github.overblue026.stagelyrics" android:versionCode="20100" android:versionName="2.1.0">
+  <uses-permission android:name="android.permission.INTERNET"/>
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
-  <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
+  <uses-feature android:glEsVersion="0x00020100" android:required="true"/>
   <application android:label="Stage Lyrics" android:allowBackup="false" android:hardwareAccelerated="true"
       android:enableOnBackInvokedCallback="false" android:usesCleartextTraffic="false" android:icon="@drawable/icon" android:theme="@style/Stage">
     <activity android:name=".MainActivity" android:exported="true"

@@ -1,0 +1,339 @@
+.desktop .studio .stage {
+  font-size: 16px;
+}
+.desktop
+  :is(.studio, .canvasEdit, .render-modal, .panel21)
+  :is(button, select, input, textarea) {
+  line-height: 1.28;
+}
+.desktop .studio .stage :is(button, input) {
+  line-height: normal;
+}
+.desktop .headActions,
+.desktop .tools,
+.desktop .transport {
+  flex-wrap: wrap;
+}
+.desktop .studio header {
+  min-height: 72px;
+  height: auto;
+  gap: 8px;
+  padding-block: 7px;
+}
+.desktop .studio {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.desktop .studio .setting {
+  min-height: 40px;
+  height: auto;
+  gap: 8px;
+  padding-block: 4px;
+}
+.desktop .studio nav button {
+  white-space: normal;
+  height: auto;
+  min-height: 50px;
+  line-height: 1.3;
+}
+.desktop .studio nav {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.desktop .studio input[type="text"] {
+  min-width: 0;
+}
+.desktop .studio .wide {
+  height: auto;
+  min-height: 38px;
+}
+.desktop .studio .headActions button {
+  padding-block: 8px;
+}
+.desktop .studio .caption {
+  flex-wrap: wrap;
+}
+.desktop .studio .shortcuts {
+  overflow: auto;
+}
+.desktop .studio .library {
+  overflow-y: auto;
+}
+.desktop .studio .songs {
+  min-height: 96px;
+}
+.desktop .studio .songs b,
+.desktop .studio .songs small {
+  line-height: 1.38;
+}
+.desktop .studio .shortcuts,
+.desktop .studio .folder {
+  flex-shrink: 0;
+}
+.desktop .studio .headActions {
+  justify-content: flex-end;
+}
+.desktop .render-modal label,
+.desktop .canvasEdit label {
+  height: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desktop .render-modal button,
+.desktop .canvasEdit button {
+  height: auto;
+  min-height: 30px;
+}
+.desktop .model .stage button,
+.desktop .render-modal .stage button {
+  min-height: 0;
+}
+.desktop .render-modal .stage,
+.desktop .model .stage {
+  font-size: 16px;
+}
+.desktop[data-scale="175"] .studio .shortcuts,
+.desktop[data-scale="200"] .studio .shortcuts {
+  display: none;
+}
+@media (max-width: 860px) {
+  .desktop .studio .headActions {
+    justify-content: start;
+  }
+  .desktop .studio header {
+    min-height: 0;
+  }
+}
+.collection,
+.panel21 button,
+.row21 button,
+.miniBtn,
+.panel21 form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.collection {
+  background: #24232e;
+  text-align: left;
+  padding: 12px 13px;
+  border-radius: 11px;
+  margin: 5px 0;
+  width: 100%;
+  font-weight: 600;
+  color: #e7deff;
+}
+.collection > span:nth-child(2),
+.concert > div,
+.concert > button:first-child,
+.concert > button span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.collection b,
+.concert b,
+.concert small,
+.collection small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collection small,
+.concert small,
+.panel21 .hint,
+.collection > span:last-child {
+  font-size: calc(12px * var(--ui, 1));
+  font-weight: 450;
+  color: #b7b6c5;
+  margin-top: 4px;
+}
+.collection > span:last-child {
+  color: #d1baff;
+}
+.panel21 {
+  padding: 0;
+  background: #19191f;
+  color: #f8f7ff;
+  border: 1px solid #ffffff20;
+  border-radius: 18px;
+  width: min(92vw, 600px);
+  max-height: 88dvh;
+  box-shadow: 0 20px 120px #0009;
+  font-size: calc(14px * var(--ui, 1));
+}
+.panel21::backdrop {
+  background: #06060bbe;
+  backdrop-filter: blur(8px);
+}
+.panel21 header,
+.desktop .studio .panel21 header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #ffffff19;
+  min-height: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #19191f;
+}
+.panel21 h2,
+.studio .panel21 h2 {
+  font-size: calc(18px * var(--ui, 1));
+  margin: 0;
+  flex: 1;
+}
+.panel21 svg,
+.row21 svg,
+.collection svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.panel21 button,
+.panel21 .row21 button,
+.row21 button,
+.miniBtn {
+  padding: 9px 12px;
+  background: #ffffff0d;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.panel21 button:hover,
+.row21 button:hover,
+.collection:hover,
+.miniBtn:hover {
+  background: #ffffff19;
+}
+.panel21 .primary,
+.panel21 .row21 .primary,
+.row21 .primary {
+  background: #c7b0fb;
+  color: #21192c;
+}
+.panel21 button:disabled {
+  opacity: 0.5;
+}
+.panelBody {
+  padding: 16px 20px;
+}
+.row21 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+  font-size: calc(13px * var(--ui, 1));
+}
+.concert {
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 0;
+  padding: 13px;
+}
+.concert.current {
+  background: #b494ff11;
+  border-color: #c0a2ff50;
+}
+.concert.current > svg {
+  color: #d5b8ff;
+}
+.concert button:first-child,
+.panel21 .clean {
+  background: none;
+}
+.panel21 form {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.panel21 input[type="text"],
+.panel21 input:not([type]) {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  background: #101014;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  padding: 10px;
+}
+.panel21 .clean {
+  color: #aba6be;
+  font-size: 0.88em;
+  margin-top: 16px;
+}
+.panel21 p,
+.studio .panel21 p {
+  line-height: 1.65;
+  margin: 4px 0 14px;
+}
+.studio .photo {
+  margin-top: 5px;
+}
+.sequence .upload {
+  background: var(--elev);
+  padding: 12px 14px;
+  min-height: 44px;
+  border-radius: 10px;
+  margin-block: 10px;
+}
+.cueList {
+  max-height: 190px;
+  overflow: auto;
+}
+.cueList button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  border-radius: 8px;
+  padding: 10px;
+  gap: 10px;
+  font-size: calc(13px * var(--ui, 1));
+}
+.cueList b {
+  white-space: nowrap;
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.cueList button[aria-pressed="true"] {
+  background: #bcabfc24;
+  color: #d3c2ff;
+}
+.cueList span,
+.cueList small {
+  font-variant-numeric: tabular-nums;
+  color: #b5adc6;
+}
+.sequence input[type="number"] {
+  width: 110px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff15;
+  border-radius: 7px;
+  padding: 7px;
+  color: inherit;
+  font: inherit;
+}
+.matches .concert {
+  flex-wrap: wrap;
+}
+.matches .concert > div {
+  min-width: 150px;
+  flex: 1;
+  white-space: normal;
+}
+.matches .concert :is(b, small, p) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.matches .concert p {
+  color: #ddd2ff;
+  font-size: 0.9em;
+  margin: 6px 0;
+}

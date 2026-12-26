@@ -71,7 +71,7 @@ export function channel(key: string): StageChannel {
         await send({ finish: ref, name: file.name, type: file.type });
         ids.set(file, ref);
       }
-      media[kind] = { ref };
+      media[kind] = { ref, animated: value.animated };
     }
     for (const file of ids.keys()) if (!keep.has(file)) ids.delete(file);
     return send({ ...data, job: { ...data.job, track: { ...track, media } } });

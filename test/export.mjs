@@ -15,6 +15,7 @@ const dir = mkdtempSync(resolve("test/run-"));
 const app = await electron.launch({
   executablePath: process.env.STAGE_ELECTRON || undefined,
   args: [
+    "--user-data-dir=" + dir + "/profile",
     "--disable-dev-shm-usage",
     ...(process.env.STAGE_SOFTWARE ? ["--disable-gpu", "--no-sandbox"] : []),
     resolve("desktop/main.cjs"),

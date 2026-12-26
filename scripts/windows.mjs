@@ -45,7 +45,7 @@ entries[app + "package.json"] = Buffer.from(
     main: "desktop/main.cjs",
   }),
 );
-for (const file of ["main", "preload", "files"]) {
+for (const file of ["main", "preload", "files", "library"]) {
   const path = "desktop/" + file + ".cjs";
   entries[app + path] = readFileSync(path);
 }

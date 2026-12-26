@@ -1,3 +1,5 @@
+import { Matches } from "./Matches";
+import { Sequence, type AddMedia } from "./Sequence";
 import { ios } from "./native";
 import { LayoutButton } from "./Editor";
 import { ExportButton } from "./export/ExportDialog";
@@ -53,6 +55,8 @@ import {
 import { statusText, type Transport } from "./transport";
 import { Progress } from "./Stage";
 import "./studio.css";
+import { SizePreference, Shows, PhotoButton } from "./Shows";
+import "./upgrade.css";
 
 type Props = {
   show: Show;
@@ -75,9 +79,13 @@ type Props = {
   tune: (d: Partial<Settings>) => void;
   patch: (p: Partial<Track>) => void;
   attach: (k: Kind, f: File) => void;
+  addMedia: AddMedia;
+  batch: () => void;
   action: (name: string) => void;
   folder: () => void;
-  save: () => void;
+  save: (copy?: boolean) => void;
+  manage: (op: string, value: string) => Promise<void>;
+  storage: string;
   importList: (f: File) => void;
   exportList: () => void;
   notify: (s: string) => void;
@@ -198,24 +206,33 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
     </label>
   );
   const file = (k: Kind) => (
-    <SelectFile accept={types[k]} take={(f) => p.attach(k, f)}>
-      {k === "audio" ? (
-        <FileMusic />
-      ) : k === "lyrics" ? (
-        <FileText />
-      ) : (
-        <Image />
+    <>
+      <SelectFile accept={types[k]} take={(f) => p.attach(k, f)}>
+        {k === "audio" ? (
+          <FileMusic />
+        ) : k === "lyrics" ? (
+          <FileText />
+        ) : (
+          <Image />
+        )}
+        <span>
+          {names[k]}
+          <small>
+            {track.media[k]?.error ??
+              track.paths[k]?.split("/").pop() ??
+              "选择本地文件"}
+          </small>
+        </span>
+        <Upload />
+      </SelectFile>
+      {(k === "cover" || k === "image" || k === "video") && (
+        <PhotoButton
+          mode={k === "video" ? "video" : "image"}
+          take={([f]) => p.attach(k, f)}
+          notify={p.notify}
+        />
       )}
-      <span>
-        {names[k]}
-        <small>
-          {track.media[k]?.error ??
-            track.paths[k]?.split("/").pop() ??
-            "选择本地文件"}
-        </small>
-      </span>
-      <Upload />
-    </SelectFile>
+    </>
   );
   const lines = track.media.lyrics?.lines;
   const isWord = lines?.some((l) => l.words.length > 1);
@@ -239,6 +256,12 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
               <span>{lines.filter((l) => l.isBG).length} 处和声</span>
             </div>
           )}
+          <Matches
+            track={track}
+            patch={patch}
+            batch={p.batch}
+            notify={p.notify}
+          />
           <h3>管理曲单</h3>
           <div className="tools">
             <button onClick={() => p.move(-1)} disabled={!p.current}>
@@ -441,7 +464,8 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
           {menu("背景类型", "backdrop", {
             flow: "流体渐变",
             video: "循环视频",
-            image: "静态图片",
+            image: "图片或动图",
+            sequence: "混合轮换",
             solid: "纯色",
           })}
           {s.backdrop === "flow" && slider("流动速度", "flow", 0, 250, 5)}
@@ -453,6 +477,18 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
             </>
           )}
           {s.backdrop === "image" && file("image")}
+          {s.backdrop === "sequence" && (
+            <>
+              {toggle("循环轮换", "repeatCues")}
+              <Sequence
+                track={track}
+                patch={patch}
+                notify={p.notify}
+                deck={p.deck}
+                addMedia={p.addMedia}
+              />
+            </>
+          )}
           {["video", "image"].includes(s.backdrop) &&
             menu("画面裁切", "fit", { cover: "铺满屏幕", contain: "完整显示" })}
           <h3>画面调节</h3>
@@ -491,6 +527,7 @@ function Inspector({ p, tab }: { p: Props; tab: number }) {
       )}
       {tab === 5 && (
         <>
+          <SizePreference />
           <h3>现场播放</h3>
           {slider("起播延迟", "delay", 0, 30, 1, " 秒")}
           {slider("音量", "volume", 0, 100)}
@@ -547,9 +584,10 @@ function Monitor({ p }: { p: Props }) {
   const { track, s, deck, locked, current, select } = p;
   const [, tick] = useState(0);
   useEffect(() => {
+    if (deck.phase !== "playing" && deck.phase !== "waiting") return;
     const h = setInterval(() => tick((n) => n + 1), 100);
     return () => clearInterval(h);
-  }, []);
+  }, [deck.phase]);
   const time = deck.now() * 1000 + s.offset;
   const lines = track.media.lyrics?.lines?.filter((l) => !l.isBG) ?? [];
   const i = lines.findLastIndex((l) => l.startTime <= time);
@@ -622,10 +660,10 @@ function Monitor({ p }: { p: Props }) {
 }
 function issues(t: Track, s: Settings) {
   const errors = Object.values(t.media)
-    .map((m) => m.error)
+    .map((m) => m?.error)
     .filter(Boolean);
-  if (!t.media.audio?.url) errors.push("无声预演");
-  if (!t.media.lyrics?.lines) errors.push("缺少歌词");
+  if (!t.media.audio?.url && !t.media.audio?.asset) errors.push("无声预演");
+  if (!t.media.lyrics?.lines && !t.media.lyrics?.asset) errors.push("缺少歌词");
   const duration = t.media.audio?.duration;
   if (
     duration &&
@@ -634,9 +672,12 @@ function issues(t: Track, s: Settings) {
     )
   )
     errors.push("音频短于歌词，请核对版本");
-  if (s.showCover && !t.media.cover?.url) errors.push("缺少封面");
-  if (s.backdrop === "video" && !t.media.video?.url) errors.push("未选视频");
-  if (s.backdrop === "image" && !t.media.image?.url) errors.push("未选图片");
+  if (s.showCover && !t.media.cover?.url && !t.media.cover?.asset)
+    errors.push("缺少封面");
+  if (s.backdrop === "video" && !t.media.video?.url && !t.media.video?.asset)
+    errors.push("未选视频");
+  if (s.backdrop === "image" && !t.media.image?.url && !t.media.image?.asset)
+    errors.push("未选图片");
   return errors.join(" · ");
 }
 export function Studio(p: Props) {
@@ -658,7 +699,7 @@ export function Studio(p: Props) {
           </button>
           <button
             disabled={disabled}
-            onClick={p.save}
+            onClick={() => p.save()}
             aria-label="保存"
             className="highlight"
           >
@@ -692,6 +733,14 @@ export function Studio(p: Props) {
         </div>
       </header>
       <aside className="library">
+        <Shows
+          show={show}
+          status={p.storage}
+          save={p.save}
+          manage={p.manage}
+          disabled={disabled}
+          folder={p.folder}
+        />
         <div className="caption">
           <h3>
             演出曲单 <small>{show.tracks.length}</small>
@@ -741,7 +790,7 @@ export function Studio(p: Props) {
         </button>
         <div className="folder">
           <FolderOpen />
-          {show.dir?.name || "内置曲单"}
+          {show.dir?.name || show.name || "内置曲单"}
         </div>
         <section className="shortcuts">
           <h3>
